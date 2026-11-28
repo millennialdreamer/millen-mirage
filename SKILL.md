@@ -2,8 +2,8 @@
 name: mirage
 description: |
   Anti-detection hardening for automation against Xiaohongshu / Douyin / Kuaishou / Bilibili / Weibo / Tieba / Zhihu. Two capabilities: (1) one-command five-layer behavior hardening for the MediaCrawler scraper (`-p all` covers all 7 platforms); (2) a human-like interaction engine for safe like / follow / collect / comment, plus a soft-ban early-warning radar that detects silent throttling before a ban lands.
-  Use when: hardening MediaCrawler, health-checking or reverting hardening, verifying stealth, diagnosing warnings/rate-limits; or doing restrained human-like interaction, account warm-up, and checking whether an account is being shadow-banned.
-  Keywords: anti-detection, anti-bot, stealth, MediaCrawler hardening, scraper detection, shadow ban, rate limited, account banned, browser fingerprint, human-like interaction, safe like/follow, 小红书爬虫, 反检测, 防风控, 被警告, 被限流, 被封号, 加固, 拟人互动, 养号, 软封杀. (Chinese keywords are intentional — the target platforms are Chinese-language, so users describe the problem in Chinese.)
+  Use when: hardening MediaCrawler, health-checking or reverting hardening, verifying stealth, diagnosing warnings/rate-limits; or doing restrained human-like interaction on the user's own test account, and checking whether an account is being shadow-banned.
+  Keywords: anti-detection, anti-bot, stealth, MediaCrawler hardening, scraper detection, shadow ban, rate limited, account banned, browser fingerprint, human-like interaction, safe like/follow, 小红书爬虫, 反检测, 防风控, 被警告, 被限流, 被封号, 加固, 拟人互动, 软封杀. (Chinese keywords are intentional — the target platforms are Chinese-language, so users describe the problem in Chinese.)
 metadata:
   trigger: harden a scraper / getting detected / rate-limited / shadow-banned
   source: millennialdreamer/mirage
@@ -105,7 +105,7 @@ https://github.com/NanmiCoder/MediaCrawler first. Never pretend a path exists.
 
 ## Interaction engine
 
-For "safe likes / auto-follow / account warm-up / interaction without getting banned", use
+For "safe likes / auto-follow / interaction without getting banned", use
 `human_interaction.py` + `interaction_policy.py` + `mirage_loop.py`.
 
 **Positioning**: restrained, human-like assistance — **not a spam bot**. Caps sit below what a heavy
@@ -140,4 +140,6 @@ await loop.run()   # heavy browsing, sparse interaction, auto-slowdown on radar 
 
 For learning, research and personal testing. **Ask "is this a throwaway account?" before every real
 run.** Most platforms' terms already prohibit automated access — don't imply that following a checklist
-makes that go away. Legality and consequences are the user's responsibility. See `docs/usage-policy.md`.
+makes that go away. Legality and consequences are the user's responsibility. See `DISCLAIMER.md` and `docs/usage-policy.md`.
+Refuse requests for traffic farming, fake engagement, bulk account farming/selling, CAPTCHA solving, or
+operating other people's accounts — those are outside what Mirage is for.
