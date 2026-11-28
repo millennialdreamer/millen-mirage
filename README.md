@@ -23,6 +23,9 @@
 
 ---
 
+> **Research & defensive use only.** Mirage does not solve CAPTCHAs or bypass authentication, and stops by default when a platform challenges you. Use it only on your own accounts and within each platform's terms. Read the [Disclaimer](DISCLAIMER.md) and [Usage Policy](docs/usage-policy.md) before use.
+
+
 Most anti-detect tooling helps you **look** human. None of it tells you **when that stopped working**.
 
 Platforms rarely ban you outright. First they quietly degrade you: a few more captchas, responses that
