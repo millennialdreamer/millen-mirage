@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/millennialdreamer/mirage/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/millennialdreamer/mirage/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/millennialdreamer/millen-mirage/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/millennialdreamer/millen-mirage/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python" src="https://img.shields.io/badge/python-3.9%2B-blue">
   <img alt="Dependencies" src="https://img.shields.io/badge/core%20deps-zero-brightgreen">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-7-orange">
@@ -45,7 +45,7 @@ Mirage does both halves:
 ## Quick start
 
 ```bash
-git clone https://github.com/millennialdreamer/mirage.git && cd mirage
+git clone https://github.com/millennialdreamer/millen-mirage.git && cd millen-mirage
 
 # 1. See exactly what would change — nothing is written
 python scripts/apply_hardening.py /path/to/MediaCrawler --dry-run

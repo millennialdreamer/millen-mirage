@@ -18,7 +18,7 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/millennialdreamer/mirage"
+Homepage = "https://github.com/millennialdreamer/millen-mirage"
 
 # The core CLI (apply / doctor / canary / radar / profile) has zero third-party deps.
 # Only fingerprint verification needs a browser driver.
