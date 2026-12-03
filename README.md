@@ -5,7 +5,8 @@
 </p>
 
 <p align="center">
-  Behavior-layer hardening for <a href="https://github.com/NanmiCoder/MediaCrawler">MediaCrawler</a>,
+  A behavior-layer hardening method for browser automation, with a one-command route for
+  <a href="https://github.com/NanmiCoder/MediaCrawler">MediaCrawler</a>,
   plus the early-warning radar that every other anti-detect tool forgets to ship.
 </p>
 
@@ -34,7 +35,8 @@ see a hard `403`, you've been burning proxy budget on garbage data for days.
 
 Mirage does both halves:
 
-1. **Hardening** — one command patches your existing MediaCrawler install with five behavior layers.
+1. **Hardening** — five behavior layers you can apply to your own automation, or patch into an existing
+   MediaCrawler install with one command.
 2. **Observability** — a soft-ban radar that reads five leading indicators and tells you to slow down
    *before* the ban lands.
 
@@ -60,6 +62,36 @@ python scripts/apply_hardening.py /path/to/MediaCrawler --check
 Changed your mind? `--revert` restores every file from backup. Ran it twice? It's idempotent — zero diff.
 
 Core hardening has **zero third-party dependencies**. Clone it and it runs.
+
+## Method first — MediaCrawler is one route, not a requirement
+
+The five layers are a method, not a MediaCrawler patch: remove automation traces and keep the
+fingerprint self-consistent (L1), jitter every wait with a right-skewed distribution instead of fixed
+or uniform sleeps (L2), keep batches small with single concurrency in a headed real browser (L3), dwell
+on a fresh page before acting (L4), and keep the page alive between steps with eased mouse paths and
+scrolling (L5). Then feed the radar one observation per request so you see degradation coming.
+
+The building blocks import on their own into any Playwright script — no MediaCrawler needed:
+
+```python
+from mirage.human_behavior import warmup, human_sleep, simulate_page_activity   # L2 / L4 / L5
+from mirage.device_profile import DeviceProfile                                 # L1
+from mirage.soft_ban_radar import SoftBanRadar                                  # early warning
+from mirage.interaction_policy import Policy                                    # daily caps + min gaps
+from mirage.network_resilience import retry_async, CircuitBreaker               # retry / breaker
+```
+
+(`pip install -e .`, or put `scripts/` on `sys.path` and drop the `mirage.` prefix.)
+
+**Make it yours.** Every number is a plain constant or a constructor argument: rate profiles in
+`PROFILES` (`scripts/safe_profile.py`) and `SAFE_PARAMS` (`scripts/apply_hardening.py`); daily caps and
+minimum gaps in `DEFAULT_LIMITS` / `MIN_GAP` (`scripts/interaction_policy.py`, or `Policy(limits=...)`);
+radar thresholds in `DEFAULT_THRESHOLDS` (`scripts/soft_ban_radar.py`, or `SoftBanRadar(thresholds=...)`);
+device profiles from a seed via `DeviceProfile.from_seed(seed)`, with the device bundles in
+`scripts/device_profile.py`. Lowering the limits is always fine; raising them is not recommended.
+
+The same rules hold on every route: dry-run or review the diff before anything is written, throwaway
+accounts only, ramp up slowly, and you run anything that opens a browser or interacts yourself.
 
 ## The radar — Mirage's actual differentiator
 
@@ -216,8 +248,9 @@ pip install -e .                    # core, zero third-party deps
 pip install -e ".[browser]"         # + patchright, for fingerprint verification
 ```
 
-Python 3.9+. You need a working [MediaCrawler](https://github.com/NanmiCoder/MediaCrawler) install —
-Mirage hardens it, it isn't a crawler itself.
+Python 3.9+. Mirage isn't a crawler itself. The one-command hardening route needs a working
+[MediaCrawler](https://github.com/NanmiCoder/MediaCrawler) install; the modules work in your own
+automation without it.
 
 ## Development
 

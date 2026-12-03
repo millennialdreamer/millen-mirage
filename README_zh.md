@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  给 <a href="https://github.com/NanmiCoder/MediaCrawler">MediaCrawler</a> 做行为层加固，
+  一套给浏览器自动化做行为层加固的方法，给 <a href="https://github.com/NanmiCoder/MediaCrawler">MediaCrawler</a> 备了一条一键路线，
   外加一个所有反检测工具都忘了做的预警雷达。
 </p>
 
@@ -32,7 +32,7 @@
 
 Mirage 两件事都做：
 
-1. **加固** —— 一条命令，给你已有的 MediaCrawler 安装打上五层行为补丁。
+1. **加固** —— 五层行为加固，可以用到你自己的自动化脚本里，也可以一条命令打进已有的 MediaCrawler 安装。
 2. **可观测** —— 一个软封禁雷达，读五个先行指标，在封禁落地**之前**告诉你该减速了。
 
 > **为什么只有 Mirage 能做第 2 件事：** 反检测浏览器只看得到指纹，代理商只看得到 IP，打码平台只看得到验证码。只有 Mirage 站在那个唯一的位置上——*你注入了什么*、*你发出了什么*、*平台回了什么*，三者同时可见。
@@ -55,6 +55,26 @@ python scripts/apply_hardening.py /path/to/MediaCrawler --check
 后悔了？`--revert` 从备份完整还原。跑了两遍？幂等，零 diff。
 
 核心加固**零第三方依赖**，clone 下来就能跑。
+
+## 方法优先 —— MediaCrawler 只是其中一条路，不是前提
+
+五层加固是一套方法，不只是 MediaCrawler 补丁：抹掉自动化痕迹、让指纹自洽（L1）；所有等待都用右偏分布抖动，不用固定或均匀随机的 sleep（L2）；小批量、单并发、有头的真 Chrome（L3）；新打开的页面先停留几秒再动（L4）；步骤之间用带缓动的鼠标轨迹和滚动让页面"活着"（L5）。再给雷达每个请求喂一条观测，降级来之前就能看到。
+
+这些模块可以单独 import 到任何 Playwright 脚本里，不需要 MediaCrawler：
+
+```python
+from mirage.human_behavior import warmup, human_sleep, simulate_page_activity   # L2 / L4 / L5
+from mirage.device_profile import DeviceProfile                                 # L1
+from mirage.soft_ban_radar import SoftBanRadar                                  # 预警
+from mirage.interaction_policy import Policy                                    # 每日上限 + 最小间隔
+from mirage.network_resilience import retry_async, CircuitBreaker               # 重试 / 熔断
+```
+
+（`pip install -e .`；或者把 `scripts/` 加进 `sys.path`，去掉 `mirage.` 前缀。）
+
+**改成你自己的。** 每个数字都是普通常量或构造参数：速率档位在 `PROFILES`（`scripts/safe_profile.py`）和 `SAFE_PARAMS`（`scripts/apply_hardening.py`）；每日上限和最小间隔在 `DEFAULT_LIMITS` / `MIN_GAP`（`scripts/interaction_policy.py`，或 `Policy(limits=...)`）；雷达阈值在 `DEFAULT_THRESHOLDS`（`scripts/soft_ban_radar.py`，或 `SoftBanRadar(thresholds=...)`）；设备画像用 `DeviceProfile.from_seed(seed)` 从种子生成，设备组合在 `scripts/device_profile.py`。往低调永远可以，往高调不建议。
+
+每条路线都守同样的规矩：写入之前先 dry-run 或先看 diff；只用小号；慢慢加量；凡是会开浏览器或真互动的，都由你自己运行。
 
 ## 雷达 —— Mirage 真正的差异点
 
@@ -195,7 +215,7 @@ pip install -e .                    # 核心，零第三方依赖
 pip install -e ".[browser]"         # 额外装 patchright，用于指纹验证
 ```
 
-Python 3.9+。你需要一个可用的 [MediaCrawler](https://github.com/NanmiCoder/MediaCrawler) 安装——Mirage 是给它做加固的，它自己不是爬虫。
+Python 3.9+。Mirage 自己不是爬虫。一键加固这条路线需要一个可用的 [MediaCrawler](https://github.com/NanmiCoder/MediaCrawler) 安装；这些模块用在你自己的自动化里则不需要它。
 
 ## 开发
 
