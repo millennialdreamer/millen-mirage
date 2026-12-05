@@ -81,7 +81,8 @@ for item in batch[:8]:                                         # L3
 | `device_profile.py` | `DeviceProfile.from_seed()`, `.check()`, `.to_init_script()`, `.summary()` | same seed → same profile and same canvas/audio noise |
 | `interaction_policy.py` | `Policy(state_path, limits, conservative, platform_tz)`, `.can()`, `.record()`, `.remaining()` | daily caps + minimum gaps that survive restarts |
 | `network_resilience.py` | `retry_async`, `CircuitBreaker`, `ProxyPool`, `classify_error` | stdlib only; the proxy pool stays off unless you wire it in |
-| `human_interaction.py` / `mirage_loop.py` | `XhsInteractor(page, dry_run=True, platform=...)`, `MirageLoop(page, dry_run=True, ...)` | take a Playwright page, but their selectors and danger phrases target xhs / dy / bili pages |
+| `human_interaction.py` / `mirage_loop.py` | `XhsInteractor(page, dry_run=True, platform=...)`, `MirageLoop(page, dry_run=True, platform=...)` | take a Playwright page; `platform` is xhs / dy / ks / bili / wb / tieba / zhihu (unknown codes raise) |
+| `platform_adapters.py` | `get_adapter(code)`, `ADAPTERS`, `support_table()` | one data entry per platform: selectors, supported actions, how a feed item is opened, caps and gaps. Only xhs selectors are verified |
 
 **Without MediaCrawler**: help the user apply the method and these modules to *their* script — read
 their code, show where each layer goes, wire in the radar. Show the edits as a diff for them to review
@@ -99,8 +100,10 @@ don't use MediaCrawler, use the route above instead.
 1. **Always dry-run first** so the user sees the diff: `python scripts/apply_hardening.py <root> --dry-run`
 2. After they confirm: `python scripts/apply_hardening.py <root>` (add `-p <platform>` or `-p all`)
 3. Health-check: `python scripts/apply_hardening.py <root> --check`
-4. Tell them: every touched file was backed up (`*.xhs-stealth.bak`), `--revert` restores it, and
-   re-running is idempotent.
+4. Tell them: every touched file was backed up (`*.xhs-stealth.bak`); `--revert` restores it, then
+   deletes those backups and the helper files mirage deployed (files they created or edited stay);
+   re-running is idempotent. With several platforms hardened, shared files come back when the last
+   one is reverted (`-p all --revert` does everything).
 
 | Script | Purpose |
 |--------|---------|
@@ -147,15 +150,15 @@ The defaults are deliberately conservative. Lowering them is always fine; raisin
 |------|-----------------|--------------------------|
 | Rate profiles (sleep / batch / concurrency) | `PROFILES` in `scripts/safe_profile.py`; hardening targets in `SAFE_PARAMS` in `scripts/apply_hardening.py` | own script: pass your own `base_sec` to `human_sleep` |
 | Timing shape | `human_delay(base_sec, sigma, lo, hi)`, `warmup(min_sec, max_sec)` in `scripts/human_behavior.py` | arguments |
-| Daily caps | `DEFAULT_LIMITS` in `scripts/interaction_policy.py` (like 150 / follow 30 / collect 80 / comment 20) | `Policy(limits={...})`; `conservative=True` cuts every cap to 1/3 |
-| Minimum gaps (seconds) | `MIN_GAP` in `scripts/interaction_policy.py` (like 25 / follow 120 / collect 40 / comment 180) | edit the constant |
+| Daily caps | `DEFAULT_LIMITS` in `scripts/interaction_policy.py` (like 150 / follow 30 / collect 80 / comment 20); per platform in `scripts/platform_adapters.py` (never above the defaults) | `Policy(limits={...})`; `MirageLoop(limits={...})` can only lower; `conservative=True` cuts every cap to 1/3 |
+| Minimum gaps (seconds) | `MIN_GAP` in `scripts/interaction_policy.py` (like 25 / follow 120 / collect 40 / comment 180); per platform in `scripts/platform_adapters.py` (never below the defaults) | `Policy(min_gap={...})` |
 | Active-hour slots | `_TIME_SLOTS` in `scripts/interaction_policy.py` | `Policy(platform_tz="...")` — the platform's timezone, not yours |
 | Radar thresholds | `DEFAULT_THRESHOLDS`, `WEIGHTS`, `RECENT_WINDOW`, `MIN_SAMPLES` in `scripts/soft_ban_radar.py`; level cut-offs 15 / 35 / 60 in `SoftBanRadar.assess()` | `SoftBanRadar(thresholds={...}, account=..., state_path=...)` |
 | Device profiles | seed string → `DeviceProfile.from_seed(seed)`; device bundles in `BUNDLES`, locales in `LOCALES` in `scripts/device_profile.py` | one stable seed per account; re-run `.check()` after any edit |
-| Interaction loop | `MirageLoop(interact_prob=0.15, max_minutes=30, conservative=...)`; selectors in `SELECTORS` in `scripts/human_interaction.py` | arguments; check selectors against real pages |
+| Interaction loop | `MirageLoop(platform=..., interact_prob=0.15, max_minutes=30, conservative=...)`; selectors and actions per platform in `ADAPTERS` in `scripts/platform_adapters.py` | arguments; check unverified selectors on the user's own account in dry-run |
 | Retry / circuit breaker | `retry_async(max_retries, base_delay, max_delay, jitter)`, `CircuitBreaker(failure_threshold, recovery_secs)` in `scripts/network_resilience.py` | arguments |
 
-Do not translate the Chinese strings in `SELECTORS` or `DANGER_PHRASES`: they are literal page text, and
+Do not translate the Chinese strings in `platform_adapters.py` selectors or `DANGER_PHRASES`: they are literal page text, and
 translating them silently disables matching and the circuit breaker.
 
 ## Hard rules (every route)
@@ -175,22 +178,39 @@ translating them silently disables matching and the circuit breaker.
 ## Interaction engine
 
 For "safe likes / auto-follow / interaction without getting banned", use
-`human_interaction.py` + `interaction_policy.py` + `mirage_loop.py`.
+`human_interaction.py` + `interaction_policy.py` + `mirage_loop.py`, with per-platform data in
+`platform_adapters.py`.
 
-**Positioning**: restrained, human-like assistance — **not a spam bot**. Caps sit below what a heavy
-human user would hit.
+**Positioning**: restrained browsing with a little interaction, on the user's own account — **not a
+spam bot** and not for running several accounts. Caps sit below what a heavy human user would hit.
+
+**Platforms**: `platform=` accepts xhs / dy / ks / bili / wb / tieba / zhihu, and is passed through to the
+interactor, the quota policy (per-platform caps, gaps and counter file) and how feed items are opened.
+
+| Platform | like | collect | follow | comment |
+|----------|------|---------|--------|---------|
+| xhs | verified | verified | verified | verified |
+| dy, ks, zhihu | unverified | unverified | unverified | unverified |
+| bili, wb | unverified | unsupported | unverified | unverified |
+| tieba | unverified | unverified | unsupported | unverified |
+
+Unverified = written without opening the site; tell the user to check them on their own account in
+dry-run before any real run, and to fix the entry in `platform_adapters.py` if a button isn't found.
+Unsupported actions are skipped cleanly. Details: `docs/interaction-safety.md`.
 
 **Hard rules:**
-- **`dry_run` defaults to on**: it only moves the mouse into position and reports. Real interaction
-  requires explicit `dry_run=False`. Always ask "is this a throwaway account?" first.
+- **`dry_run` defaults to on**: it only moves the mouse into position and reports; it never clicks or
+  navigates. Real interaction requires explicit `dry_run=False`. Always ask "is this your own test
+  account?" first.
 - **Never run real interactions on the user's behalf** — they have real, visible consequences for
   other people. The user initiates and verifies. The same goes for interaction code the user builds
   from these modules.
-- Risk ranking: **comments are most dangerous** (content moderation) > follows > collects/likes.
+- Risk ranking: **comments are most dangerous** (content moderation) > follows > collects/likes. The
+  loop never comments on its own.
 
 ```python
 from mirage_loop import MirageLoop
-loop = MirageLoop(page, dry_run=True, interact_prob=0.15, conservative=True)
+loop = MirageLoop(page, platform="bili", dry_run=True, interact_prob=0.15, conservative=True)
 await loop.run()   # heavy browsing, sparse interaction, auto-slowdown on radar warning
 ```
 

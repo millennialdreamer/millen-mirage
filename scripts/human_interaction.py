@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """
 human_interaction.py — Mirage interaction engine: identify and click "like a human" on platform pages
-(like / follow / collect / comment). Currently deeply validated platform: Xiaohongshu (xhs).
-Other platforms (dy/bili etc.) selectors are semantic reasonable guesses, **need to be checked and adjusted against actual pages**.
+(like / follow / collect / comment) on xhs / dy / ks / bili / wb / tieba / zhihu.
+Platform specifics (selectors, which actions exist, quotas) are data in platform_adapters.py.
+Only xhs selectors were checked on live pages; the other six are **unverified** — check them on your own
+account in dry-run before any real run.
 
 ⚠️ Three safety iron rules (written into code, not reliant on self-discipline):
   1. **dry_run defaults to True** —— by default only moves mouse to target via Bezier, prints what would be done, but **does not
@@ -28,102 +30,55 @@ except ImportError:
         from mirage.human_behavior import human_mouse_move, human_sleep
 
 
-# Multi-platform element fallback selectors. Structure: {platform: {element: [selector list]}}
-# Order = attempt order: stable semantic attribute → role/text → class fallback.
-# ⚠️ xhs has been verified on actual pages; dy / bili are semantic reasonable guesses, **need to be checked and adjusted against
-# actual pages**.
-#
-# ⚠️ DO NOT TRANSLATE the Chinese strings below. They are not prose — they are the
-# literal aria-label / button text rendered by these Chinese-language sites. Replacing
-# 赞 / 收藏 / 关注 / 评论 with English would make every selector silently match nothing,
-# and the interactor would just report "button not found" forever.
-SELECTORS = {
-    # -----------------------------------------------------------------------
-    # Xiaohongshu (xhs) —— verified on actual pages
-    # -----------------------------------------------------------------------
-    "xhs": {
-        "note_card":    ["section.note-item", "a[href*='/explore/']", "[data-type='note']"],
-        "like":         ["[aria-label*='赞']", "[aria-label*='like']",
-                         "span.like-wrapper", ".interact-container .like-active, .interact-container .like"],
-        "collect":      ["[aria-label*='收藏']", "span.collect-wrapper", ".collect"],
-        "follow":       ["button:has-text('关注'):not(:has-text('已关注'))",
-                         "[aria-label='关注']", ".follow-button:not(.followed)"],
-        "comment_box":  ["[contenteditable='true']", "textarea[placeholder*='评论']",
-                         "div.comment-input"],
-        "comment_send": ["button:has-text('发送')", "button:has-text('发布')", ".submit"],
-    },
+try:                                              # per-platform data table (selectors, actions, quotas)
+    from platform_adapters import ADAPTERS, get_adapter
+except ImportError:
+    try:
+        from tools.platform_adapters import ADAPTERS, get_adapter
+    except ImportError:
+        from mirage.platform_adapters import ADAPTERS, get_adapter
 
-    # -----------------------------------------------------------------------
-    # Douyin (dy) —— ⚠️ semantic guess, need to check and adjust against actual pages
-    # Douyin web version (douyin.com) DOM structure changes frequently with versions; the following is a general semantic-attribute-
-    # first strategy
-    # -----------------------------------------------------------------------
-    "dy": {
-        "note_card":    ["[data-e2e='feed-active-video']", ".video-feed-item",
-                         "[data-testid='video-item']"],
-        "like":         # Like: aria-label is most stable, then data-e2e, class fallback
-                        ["[aria-label*='点赞']", "[aria-label*='like']",
-                         "[data-e2e='like-icon']", ".like-button",
-                         "button:has-text('赞')"],  # ⚠️ needs verification
-        "follow":       # Follow: text-content is most semantic, exclude "already followed" for unfollowed state
-                        ["button:has-text('关注'):not(:has-text('已关注'))",
-                         "[data-e2e='follow-button']", "[aria-label='关注']",
-                         ".follow-button:not(.disabled)"],  # ⚠️ needs verification
-        "comment_box":  ["[data-e2e='comment-input']", "[contenteditable='true']",
-                         "textarea[placeholder*='评论']", ".comment-input-inner"],
-        "comment_send": ["button:has-text('发送')", "[data-e2e='comment-send']",
-                         "button:has-text('发布')"],
-    },
-
-    # -----------------------------------------------------------------------
-    # Bilibili (bili) —— ⚠️ semantic guess, need to check and adjust against actual pages
-    # Bilibili (bilibili.com) web version wbi signature is relatively simple, DOM relatively stable but still needs verification
-    # -----------------------------------------------------------------------
-    "bili": {
-        "note_card":    [".bili-video-card", ".video-card", "[data-report='click']"],
-        "like":         # Bilibili like is in the player page toolbar, usually has aria-label
-                        ["[aria-label*='点赞']", "[aria-label*='like']",
-                         ".video-like", ".like.on, .like",
-                         "button.like-btn"],  # ⚠️ needs verification
-        "follow":       # Bilibili follow is next to the uploader avatar; unfollowed state is a "Follow" button
-                        ["button:has-text('关注'):not(:has-text('已关注'))",
-                         ".follow-btn:not(.be-follow-btn--followed)",
-                         "[aria-label='关注']", ".b-btn--follow"],  # ⚠️ needs verification
-        "comment_box":  ["#comment-box", "textarea[placeholder*='发一条友善的评论']",
-                         "[contenteditable='true']", ".comment-send input"],
-        "comment_send": ["button:has-text('发布')", ".comment-submit",
-                         "button:has-text('发送')"],
-    },
-}
+# Backward-compatible view: {platform: {element: [selector list]}}. The source of truth is
+# platform_adapters.ADAPTERS — edit selectors there, not here.
+SELECTORS = {code: dict(a.selectors) for code, a in ADAPTERS.items()}
 
 
 class XhsInteractor:
     """Multi-platform human-like interactor. Holds a Playwright page.
 
     Backward compatibility: if platform is not passed, defaults to 'xhs', behavior identical to old version.
+    (The class keeps its historical name; `Interactor` is an alias.)
 
     Parameters:
         page:     Playwright Page object
         policy:   interaction quota policy (optional)
         dry_run:  defaults True, only demo no real click; pass False explicitly to truly interact
-        platform: platform code, supports 'xhs'/'dy'/'bili' (default 'xhs')
+        platform: platform code — xhs / dy / ks / bili / wb / tieba / zhihu (default 'xhs').
+                  Unknown codes raise ValueError instead of silently using xhs selectors.
     """
 
     def __init__(self, page, policy=None, dry_run=True, platform="xhs"):
         self.page = page
         self.policy = policy
         self.dry_run = dry_run          # default: only demo, no real click
-        self.platform = platform        # platform selector branch
+        self.adapter = get_adapter(platform)
+        self.platform = self.adapter.code
         self._mouse = (None, None)      # maintain last mouse position for more coherent Bezier chaining
-        # take the corresponding platform from nested SELECTORS, fallback to xhs
-        self._selectors = SELECTORS.get(platform, SELECTORS["xhs"])
+        self._selectors = self.adapter.selectors
+        self.scope = None               # inline mode: resolve buttons inside this feed card only
+        unverified = self.adapter.unverified_elements()
+        if unverified:
+            print(f"  [{self.platform}] selectors unverified ({', '.join(unverified)}): "
+                  "check them on your own account in dry-run before any real run")
 
     # ---- recognition layer: multiple fallback ----
     async def _resolve(self, key):
-        """Find the first visible element in order of SELECTORS[key] for current platform; return None if none found."""
+        """Find the first visible element in order of the platform's selectors for `key`; return None if none found.
+        When `self.scope` is set (inline feed items), only elements inside that card count."""
+        root = self.scope if self.scope is not None else self.page
         for sel in self._selectors.get(key, []):
             try:
-                loc = self.page.locator(sel).first
+                loc = root.locator(sel).first
                 if await loc.count() and await loc.is_visible():
                     return loc
             except Exception:
@@ -159,6 +114,19 @@ class XhsInteractor:
         await self.page.mouse.up()
         return True
 
+    async def _hover(self, loc):
+        """Move the mouse onto an element along a Bezier path without clicking (dry-run and live alike)."""
+        try:
+            box = await loc.bounding_box()
+        except Exception:
+            return False
+        if not box:
+            return False
+        tx = box["x"] + box["width"] / 2 + random.uniform(-6, 6)
+        ty = box["y"] + box["height"] / 2 + random.uniform(-6, 6)
+        self._mouse = await human_mouse_move(self.page, tx, ty, start=self._mouse)
+        return True
+
     async def _attr(self, loc, name):
         try:
             return await loc.get_attribute(name)
@@ -179,12 +147,15 @@ class XhsInteractor:
 
     # ---- action layer: each action first checks quota, then readiness, then human-like click, then verify ----
     async def _do(self, key, label):
+        if not self.adapter.supports(key):
+            print(f"  「{label}」not supported on {self.platform} ({self.adapter.unsupported.get(key, '')}), skip")
+            return False
         if self.policy and not self.policy.can(key):
             print(f"  「{label}」has reached limit or is cooling down, skip")
             return False
         loc = await self._resolve(key)
         if not loc:
-            print(f"  did not find 「{label}」 button (selector needs adjustment against actual page, see SELECTORS)")
+            print(f"  did not find 「{label}」 button on {self.platform} (check the selectors in platform_adapters.py)")
             return False
         if not await self._ready(loc):
             print(f"  「{label}」 is not clickable (occluded/invisible)")
@@ -229,6 +200,9 @@ class XhsInteractor:
     async def comment_note(self, text: str):
         """Comment — the most sensitive action (content moderation flags repeats, ad
         wording and links first). Typing character by character reads as more human."""
+        if not self.adapter.supports("comment"):
+            print(f"  「comment」not supported on {self.platform}, skip")
+            return False
         if self.policy and not self.policy.can("comment"):
             print("  「comment」has reached limit or is cooling down, skip")
             return False
@@ -254,3 +228,6 @@ class XhsInteractor:
             print("  ✓ comment sent")
             return True
         return False
+
+
+Interactor = XhsInteractor   # platform-neutral name

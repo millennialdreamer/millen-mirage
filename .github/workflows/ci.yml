@@ -147,13 +147,15 @@ jobs:
           python scripts/apply_hardening.py /tmp/mc
           diff /tmp/before.py /tmp/mc/media_platform/xhs/core.py
 
-      - name: revert restores the originals exactly
+      - name: revert restores the originals exactly and removes what mirage created
         run: |
           set -eux
           python scripts/apply_hardening.py /tmp/mc --revert
           diff /tmp/mc/media_platform/xhs/core.py /tmp/mc-pristine/media_platform/xhs/core.py
           diff /tmp/mc/config/base_config.py /tmp/mc-pristine/config/base_config.py
           diff /tmp/mc/tools/cdp_browser.py /tmp/mc-pristine/tools/cdp_browser.py
+          # Nothing left behind either: no .bak, no deployed helpers, no manifest.
+          diff -r /tmp/mc /tmp/mc-pristine
 
       - name: canary reports damage with a non-zero exit
         # canary's exit code is what the guard git-hook keys off, so a silent

@@ -55,7 +55,7 @@ playwright install --with-deps chromium
 ## FAQ
 
 **Q: `apply_hardening.py` modified files. Can it be reverted?**
-A: Yes. A backup (`.xhs-stealth.bak`) is automatically created before the first change. Run `python apply_hardening.py <root> --revert` to fully restore.
+A: Yes. A backup (`.xhs-stealth.bak`) is automatically created before the first change. Run `python apply_hardening.py <root> --revert` to restore the originals; it also deletes those backups and the helper files mirage deployed (`config/safe_profile.py`, `tools/human_behavior.py`, plus the `.mirage-deployed.json` manifest). Files you created or edited are left alone. When several platforms are hardened, shared files are restored once the last one is reverted (`-p all --revert` does all at once).
 
 **Q: Playwright reports that Chromium cannot be found on Windows?**
 A: Run `playwright install chromium` again, making sure to do so in the same virtual environment where you run the script.

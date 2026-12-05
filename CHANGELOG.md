@@ -2,9 +2,50 @@
 
 > Version convention: pre-release uses `0.x.y` (semver) — each x increment = a set of mature capabilities / milestone, y = patches.
 
-## Unreleased
+## v0.7.0 — Interaction loop on all seven platforms; honest revert and wording
+
+0.6.0 was never tagged; its contents (below) ship for the first time as part of 0.7.0.
 
 **Added**
+- `scripts/platform_adapters.py`: one data entry per platform — xhs, dy, ks, bili, wb, tieba, zhihu —
+  holding selectors, which actions exist, how a feed item is opened (`click_back` / `open_href` /
+  `inline`), daily caps, minimum gaps and the loop's action mix. Adding or fixing a platform is an edit
+  to the table, not copied code. Only Xiaohongshu's selectors are verified on live pages; the other six
+  are marked **unverified** in code and docs (check on your own account in dry-run before use).
+  Unsupported actions are marked with a reason and skipped cleanly: collect on Bilibili (folder picker)
+  and Weibo (overflow menu), follow on Tieba (follows the forum, not the author).
+- Per-platform caps are never above `DEFAULT_LIMITS` and gaps never below `MIN_GAP` (enforced by a
+  test); stricter platforms get less (Douyin: like 60 / collect 30 / follow 10 / comment 5).
+  `Policy(min_gap=...)` added; counters are kept per platform (xhs keeps its original file).
+- `tests/test_platform_adapters.py`: adapter selection, table invariants, and `platform` passed through
+  end to end on a mocked page (selectors queried, inline actions scoped to the card, dry-run never
+  clicks or navigates, off-site links never followed).
+- `tests/test_revert.py`: apply → revert leaves the tree byte-identical to the original.
+- `.github/dependabot.yml` (GitHub Actions, weekly).
+
+**Fixed**
+- `MirageLoop` ignored the platform: it always built a Xiaohongshu interactor even though the docs
+  said xhs/dy/bili. `platform=` is now passed to the interactor, the quota policy and the detail
+  handling; unknown codes raise instead of silently falling back to Xiaohongshu selectors.
+- Dry-run called `page.go_back()` after "opening" a card it never clicked, navigating away from the
+  feed. The loop now goes back only after it really navigated.
+- `--revert` left the deployed helpers (`config/safe_profile.py`, `tools/human_behavior.py`) and the
+  `.xhs-stealth.bak` backups behind while the README said it fully restored. It now restores, deletes
+  the backups, and removes the files mirage created (tracked in a `.mirage-deployed.json` manifest; an
+  edited helper is kept). Shared files are restored once the last hardened platform is reverted. CI's
+  end-to-end job now checks `diff -r` against the pristine tree.
+
+**Docs**
+- Wording: the loop is "restrained browsing with a little interaction on your own account", not
+  "account warming" (which the usage policy forbids). `docs/overseas.md` no longer recommends account
+  warming plus residential proxies.
+- README (both languages) and the disclaimer now say plainly that most platforms' terms prohibit
+  automated access, instead of "use it within each platform's terms".
+- README quick start leads with the method in any Playwright script; MediaCrawler hardening is the
+  optional second route. SKILL.md, README and `docs/interaction-safety.md` list per platform which
+  actions are verified, unverified or unsupported, with per-platform caps.
+
+**Earlier unreleased work, shipped in 0.7.0**
 - GitHub Actions CI (`.github/workflows/ci.yml`): tests on Python 3.9/3.11/3.13, lint/types pinned to
   the floor version, and an end-to-end job that runs the real patch lifecycle against a fixture
   MediaCrawler tree — `--dry-run` writes nothing, apply lands all five layers, re-apply is byte-identical,
@@ -28,7 +69,7 @@
   CI badge.
 - `scripts/ci.sh` header no longer claims GitHub Actions is unavailable — it is, and CI now mirrors it.
 
-## v0.6 — Observability & Consistency (deep completion after multi-party review + red-team source read)
+## v0.6.0 — Observability & Consistency (never tagged; first released as part of 0.7.0)
 
 **Added**
 - `soft_ban_radar.py` + `mirage radar`: ⭐**shadow ban early warning**. Track five leading indicators — captcha rate ↑ / response completeness ↓ / latency drift / honeypot hits / success rate decline slope — to judge "being de-weighted" **before being banned**. Cross-session baselines, multi-account isolation, and samples < 12 explicitly return "insufficient data" instead of guessing.

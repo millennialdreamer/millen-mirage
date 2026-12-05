@@ -7,7 +7,8 @@ What's here, what's coming, and — just as importantly — what this project wi
 **Hardening**
 - Five behavior layers, one command, all 7 MediaCrawler platforms (`-p all`)
 - Idempotent patching with atomic write → AST validation → rollback on failure
-- `--dry-run`, `--check`, `--revert`; every touched file backed up before the first write
+- `--dry-run`, `--check`, `--revert`; every touched file backed up before the first write, and
+  `--revert` removes the backups and the helper files it deployed
 - Regression suite runs the real regex anchors against a real MediaCrawler checkout
 
 **Observability** *(the part other tools skip)*
@@ -25,6 +26,8 @@ What's here, what's coming, and — just as importantly — what this project wi
 **Interaction**
 - Human-like engine, `dry_run=True` by default, conservative quotas, minimum gaps,
   cross-session counters that survive restarts
+- One adapter entry per platform (xhs / dy / ks / bili / wb / tieba / zhihu): selectors, supported
+  actions, per-platform caps and gaps; unsupported actions are skipped cleanly
 - Circuit breaker on risk-control signals; radar-driven automatic slowdown
 - Optional captcha hand-off hook (detection and humanized resume only — see below)
 
@@ -34,7 +37,7 @@ What's here, what's coming, and — just as importantly — what this project wi
 |---|---|
 | Platform-agnostic pacing middleware | Extract L2/L3/L4 so account-based libraries (twscrape, instaloader) can reuse the quota / backoff / circuit-breaker logic |
 | Richer radar signals | Honeypot auto-detection, per-endpoint completeness baselines |
-| Selector health checks | The Douyin/Kuaishou/Weibo selectors are semantic guesses; only Xiaohongshu is verified against a live page |
+| Selector health checks | Only Xiaohongshu's selectors are verified against a live page; the other six platforms' entries are unverified guesses that need checking on real pages |
 | Structured config | A `mirage.yaml` so quotas and thresholds stop living in constants |
 
 ## Explicitly out of scope
@@ -46,6 +49,7 @@ These aren't "not yet" — they're **no**, and here's why.
 | **Solving captchas** | A separate arms race, and a commodity one. Mirage detects and hands off to your solver; it will not defeat human verification itself. |
 | **Reversing signatures** (`a_bogus`, `x-s`, `msToken`) | Lifespans measured in weeks. Bridge a maintained library instead — [docs/signature-layer.md](docs/signature-layer.md). |
 | **Bundling a proxy pool** | Residential IPs you already trust usually beat a rotating pool of flagged datacenter addresses. Tooling exists in `network_resilience.py`; wiring it in is your call, not the default. |
+| **Running many accounts** | Mirage is for one person's own account: restrained browsing with a little interaction. Account farming, account matrices and spreading load across accounts are out, by design. |
 | **Becoming an antidetect browser** | Engine-level fingerprint spoofing needs a recompiled browser. That's camoufox's job, and Mirage is not going to pretend otherwise. |
 | **A distributed scheduler** | Different problem, different project. |
 | **App capture built in** | Frida/Appium is a whole other stack. Mapped in [docs/app-capture.md](docs/app-capture.md), not vendored. |

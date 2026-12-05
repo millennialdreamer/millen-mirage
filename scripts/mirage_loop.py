@@ -1,34 +1,44 @@
 # -*- coding: utf-8 -*-
 """
-mirage_loop.py — Mirage ultimate "human-like account warming" main loop.
+mirage_loop.py — Mirage main loop: restrained browsing with a little interaction on your own account.
 
-Not a "click-spam loop", but simulating a real person browsing Xiaohongshu: **heavy browsing + restrained interaction + natural pauses**.
-Makes the whole session's behavior distribution resemble a real person, not high-frequency clicking — that is the real zero-ban path.
+Not a "click-spam loop": it browses like one real person — **heavy browsing + restrained interaction + natural pauses** —
+so the session's behavior distribution resembles a person, not high-frequency clicking. One account, yours; it is not
+an account-farming tool and runs nothing in parallel.
 
-⚠️ Default dry-run (demo only, no real clicks). Each round first runs a risk-control circuit-breaker check. Only use alt accounts.
+Platforms: xhs / dy / ks / bili / wb / tieba / zhihu, selected with `platform=`. Everything platform-specific (selectors,
+which actions exist, how a feed item is opened, daily caps and gaps) is a data entry in platform_adapters.py. Only xhs
+selectors were checked on live pages; the rest are unverified — run in dry-run on your own account first.
+
+⚠️ Default dry-run (demo only, no real clicks, no navigation). Each round first runs a risk-control circuit-breaker check.
 The AI never runs it for real.
 
-Choreography: human_behavior(browse) + human_interaction(interact) + interaction_policy(quota).
+Choreography: human_behavior(browse) + human_interaction(interact) + interaction_policy(quota) + platform_adapters(data).
 """
 
 import asyncio
 import inspect
+import os
 import random
 import time
+from urllib.parse import urljoin, urlparse
 
 try:
     from human_behavior import human_sleep, simulate_page_activity, warmup
     from human_interaction import XhsInteractor
     from interaction_policy import Policy
+    from platform_adapters import get_adapter
 except ImportError:
     try:
         from tools.human_behavior import human_sleep, simulate_page_activity, warmup
         from tools.human_interaction import XhsInteractor
         from tools.interaction_policy import Policy
+        from tools.platform_adapters import get_adapter
     except ImportError:                           # pip-installed mirage package context
         from mirage.human_behavior import human_sleep, simulate_page_activity, warmup
         from mirage.human_interaction import XhsInteractor
         from mirage.interaction_policy import Policy
+        from mirage.platform_adapters import get_adapter
 
 try:
     from _logging import get_logger  # library module logging (don't use bare print)
@@ -69,28 +79,57 @@ DANGER_DIALOG_SEL = ["[role=dialog]", ".reds-dialog", ".verify-dialog",
                      ".captcha-container", "[class*=captcha]", "[class*=verify]"]
 
 
+DEFAULT_STATE_DIR = "~/.mirage"
+
+
+def _state_path(code: str) -> str:
+    """Quota counters are kept per platform. xhs keeps the historical file name so existing
+    counters carry over; the other platforms get their own file (caps never mix across sites)."""
+    name = "interaction_state.json" if code == "xhs" else f"interaction_state_{code}.json"
+    return os.path.join(DEFAULT_STATE_DIR, name)
+
+
 class MirageLoop:
     def __init__(self, page, dry_run=True, interact_prob=0.15,
                  conservative=False, max_minutes=30,
-                 platform_tz="Asia/Shanghai", on_captcha=None):
+                 platform_tz=None, on_captcha=None, platform="xhs",
+                 limits=None, open_feed=False, state_path=None):
         """
-        platform_tz — target platform's timezone (IANA name), passed through to Policy.
-            When operating a domestic platform from overseas, use "Asia/Shanghai" (it follows the platform's active hours, not the
-            operator's local time).
+        platform — xhs / dy / ks / bili / wb / tieba / zhihu. Passed through to the interactor, the
+            quota policy (per-platform caps, gaps and state file) and the card/detail handling.
+            Unknown codes raise ValueError. Selectors other than xhs are unverified: dry-run first.
+
+        platform_tz — target platform's timezone (IANA name), passed through to Policy. Defaults to the
+            adapter's ("Asia/Shanghai" for all seven): it follows the platform's active hours, not the
+            operator's local time.
+
+        limits — optional daily caps. They can only lower the platform's caps, never raise them;
+            actions the platform doesn't support stay at zero.
+
+        open_feed — if True, navigate to the platform's feed URL first (skipped in dry-run). Default
+            False: the loop works on whatever page you opened.
 
         on_captcha — optional callback `fn(page) -> bool` (may be async): called when a captcha is encountered.
-            ⚠️ **Mirage does not solve captchas itself** (that's another track, already a red ocean with CapSolver/2Captcha etc.).
-            Here it only provides "detect → hook → human-like refill timing": you connect a captcha service or handle it manually.
-            Callback returning True means resolved; the loop will **insert a human-like pause** before continuing (a real person
-            won't resume with 0 delay after solving a captcha — instant resume is itself a machine trait). Returning False / no
-            callback → maintain "stop immediately".
+            ⚠️ **Mirage does not solve captchas itself.** It only provides "detect → hook → human-like resume
+            timing": you handle it manually or with your own tooling. Callback returning True means resolved;
+            the loop will **insert a human-like pause** before continuing (instant resume is itself a machine
+            trait). Returning False / no callback → maintain "stop immediately".
         """
         self.page = page
-        self.policy = Policy(conservative=conservative, platform_tz=platform_tz)
-        self.actor = XhsInteractor(page, policy=self.policy, dry_run=dry_run)
+        self.adapter = get_adapter(platform)
+        self.platform = self.adapter.code
+        caps = dict(self.adapter.limits)
+        if limits:
+            caps = {k: min(v, int(limits[k])) if k in limits else v for k, v in caps.items()}
+        self.policy = Policy(state_path=state_path or _state_path(self.platform),
+                             limits=caps, conservative=conservative,
+                             platform_tz=platform_tz or self.adapter.platform_tz,
+                             min_gap=dict(self.adapter.min_gap))
+        self.actor = XhsInteractor(page, policy=self.policy, dry_run=dry_run, platform=self.platform)
         self.interact_prob = interact_prob          # probability of interacting after seeing a note (usually just browse)
         self.max_seconds = max_minutes * 60
         self.dry_run = dry_run
+        self.open_feed = open_feed
         # Soft-ban radar: _danger() is the emergency brake for "captcha already popped up"; the radar is its **early warning**
         # (detects trending downranking and slows down before the ban). The two are "early warning" vs "emergency brake".
         self.radar = SoftBanRadar() if SoftBanRadar else None
@@ -158,14 +197,85 @@ class MirageLoop:
                 continue
         return []
 
+    def _pick_action(self):
+        """Weighted pick among the platform's supported loop actions (like is the majority,
+        follow — the most sensitive — the rarest). None if the platform supports none."""
+        weights = self.adapter.loop_weights()
+        if not weights:
+            return None
+        roll, acc = random.random(), 0.0
+        for action, w in weights.items():
+            acc += w
+            if roll < acc:
+                return action
+        return list(weights)[-1]
+
+    async def _act(self, action):
+        if action == "like":
+            return await self.actor.like_note()
+        if action == "collect":
+            return await self.actor.collect_note()
+        if action == "follow":
+            return await self.actor.follow_user()
+        return False
+
+    def _page_url(self):
+        try:
+            return self.page.url
+        except Exception:
+            return None
+
+    async def _card_href(self, card):
+        """Absolute same-site link for a feed card, or None (off-site links are never followed)."""
+        href = None
+        try:
+            href = await card.get_attribute("href")
+            if not href:
+                href = await card.locator("a[href]").first.get_attribute("href")
+        except Exception:
+            href = None
+        if not href:
+            return None
+        url = urljoin(self._page_url() or self.adapter.feed_url, href)
+        host = (urlparse(url).hostname or "").lower()
+        if not any(host == h or host.endswith("." + h) for h in self.adapter.allowed_hosts):
+            log.info(f"skip off-site link {host!r} (allowed: {', '.join(self.adapter.allowed_hosts)})")
+            return None
+        return url
+
+    async def _open_detail(self, card):
+        """Open a feed item according to the platform's detail_mode. Returns True only if the
+        page actually navigated (so we know whether going back is ours to do)."""
+        mode = self.adapter.detail_mode
+        if mode == "inline":
+            await self.actor._hover(card)              # look at it; clicking a player card would pause it
+            return False
+        if mode == "open_href":
+            url = await self._card_href(card)
+            if not url:
+                return False
+            await self.actor._hover(card)
+            if self.dry_run:
+                print(f"  [dry-run] would open {url} — not navigating")
+                return False
+            await self.page.goto(url)
+            return True
+        before = self._page_url()                      # click_back
+        clicked = await self.actor._human_click(card, "note card")
+        if not clicked:
+            return False
+        after = self._page_url()
+        return before is None or after is None or after != before
+
     async def _decide_and_act(self, card):
-        """For a note: mostly just browse; even opened notes are not necessarily interacted with (real people often swipe away after reading)."""
+        """For a feed item: mostly just browse; even opened items are not necessarily interacted with (real people often swipe away after reading)."""
         # First decision: interaction tendency modulated by this round's "mood"; the vast majority just swipe past
         if random.random() > self.interact_prob * getattr(self, "_mood", 1.0):
             return False
-        # Open the detail page, dwell to read (long tail: mostly 2.5~6s, occasionally much longer 8~20s)
+        navigated = False
         try:
-            await self.actor._human_click(card, "note card")
+            navigated = await self._open_detail(card)
+            # dwell to read (long tail: mostly 2.5~6s, occasionally much longer 8~20s)
             dwell = random.uniform(2.5, 6.0) if random.random() > 0.2 else random.uniform(8.0, 20.0)
             await asyncio.sleep(dwell)
         except Exception:
@@ -174,25 +284,34 @@ class MirageLoop:
         # Second decision: "like only after truly reading enough" — only about 45% feel worth interacting after reading;
         # save the limited daily quota for quality content truly worth interacting with (precision > frequency)
         if random.random() < 0.45:
-            roll = random.random()
-            if roll < 0.70:
-                acted = await self.actor.like_note()      # likes are the majority
-            elif roll < 0.90:
-                acted = await self.actor.collect_note()
-            else:
-                acted = await self.actor.follow_user()    # follow is the most sensitive → least frequent
-        # Return to feed after reading
-        try:
-            await self.page.go_back()
-            await human_sleep(1.0, 0.6, 1.4)
-        except Exception:
-            pass
+            action = self._pick_action()
+            if action:
+                if self.adapter.detail_mode == "inline":
+                    self.actor.scope = card              # act on this card's buttons, not the first on the page
+                try:
+                    acted = await self._act(action)
+                finally:
+                    self.actor.scope = None
+        # Return to the feed only if we actually left it (dry-run never navigates, so never goes back)
+        if navigated:
+            try:
+                await self.page.go_back()
+                await human_sleep(1.0, 0.6, 1.4)
+            except Exception:
+                pass
         return acted
 
     async def run(self):
-        log.info(f"=== Mirage account warming loop started ({'DRY-RUN demo' if self.dry_run else 'real interaction'}) ===")
+        log.info(f"=== Mirage browsing loop started on {self.adapter.name} "
+                 f"({'DRY-RUN demo' if self.dry_run else 'real interaction'}) ===")
         if not self.dry_run:
-            log.warning("Real interaction mode: will actually like/follow people. Make sure you are using an alt account!")
+            log.warning("Real interaction mode: will actually like/follow people. Use your own test account only!")
+        unverified = self.adapter.unverified_elements()
+        if unverified:
+            log.warning(f"{self.adapter.name} selectors are unverified ({', '.join(unverified)}): "
+                        "check them on your own account in dry-run before any real run")
+        if self.open_feed and not self.dry_run:
+            await self.page.goto(self.adapter.feed_url)
         await warmup()
         start = time.time()
         rounds = 0

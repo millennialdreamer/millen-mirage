@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mirage-antidetect"
-version = "0.6.0"
+version = "0.7.0"
 description = "Behavior-layer anti-detection method and modules for browser automation (one-command route for MediaCrawler), plus a human-like interaction engine and a soft-ban early-warning radar (research use only)"
 readme = "README.md"
 requires-python = ">=3.9"

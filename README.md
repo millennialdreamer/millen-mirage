@@ -24,7 +24,7 @@
 
 ---
 
-> **Research & defensive use only.** Mirage does not solve CAPTCHAs or bypass authentication, and stops by default when a platform challenges you. Use it only on your own accounts and within each platform's terms. Read the [Disclaimer](DISCLAIMER.md) and [Usage Policy](docs/usage-policy.md) before use.
+> **Research & defensive use only.** Mirage does not solve CAPTCHAs or bypass authentication, and stops by default when a platform challenges you. Use it only on your own accounts. Most platforms' terms already prohibit automated access and interaction; Mirage does not change that, and whether to use it is your call and your risk. Read the [Disclaimer](DISCLAIMER.md) and [Usage Policy](docs/usage-policy.md) before use.
 
 
 Most anti-detect tooling helps you **look** human. None of it tells you **when that stopped working**.
@@ -48,22 +48,10 @@ Mirage does both halves:
 
 ```bash
 git clone https://github.com/millennialdreamer/millen-mirage.git && cd millen-mirage
-
-# 1. See exactly what would change — nothing is written
-python scripts/apply_hardening.py /path/to/MediaCrawler --dry-run
-
-# 2. Apply it (every touched file is backed up first)
-python scripts/apply_hardening.py /path/to/MediaCrawler
-
-# 3. Health-check all five layers
-python scripts/apply_hardening.py /path/to/MediaCrawler --check
+pip install -e .        # core has zero third-party dependencies
 ```
 
-Changed your mind? `--revert` restores every file from backup. Ran it twice? It's idempotent — zero diff.
-
-Core hardening has **zero third-party dependencies**. Clone it and it runs.
-
-## Method first — MediaCrawler is one route, not a requirement
+### 1. The method, in any Playwright script
 
 The five layers are a method, not a MediaCrawler patch: remove automation traces and keep the
 fingerprint self-consistent (L1), jitter every wait with a right-skewed distribution instead of fixed
@@ -71,27 +59,75 @@ or uniform sleeps (L2), keep batches small with single concurrency in a headed r
 on a fresh page before acting (L4), and keep the page alive between steps with eased mouse paths and
 scrolling (L5). Then feed the radar one observation per request so you see degradation coming.
 
-The building blocks import on their own into any Playwright script — no MediaCrawler needed:
-
 ```python
 from mirage.human_behavior import warmup, human_sleep, simulate_page_activity   # L2 / L4 / L5
 from mirage.device_profile import DeviceProfile                                 # L1
 from mirage.soft_ban_radar import SoftBanRadar                                  # early warning
-from mirage.interaction_policy import Policy                                    # daily caps + min gaps
-from mirage.network_resilience import retry_async, CircuitBreaker               # retry / breaker
+
+profile = DeviceProfile.from_seed("my-test-account")
+await context.add_init_script(script=profile.to_init_script())       # L1: one coherent profile
+radar = SoftBanRadar(account="my-test-account")
+
+await page.goto(url); await warmup()                                 # L4
+for item in batch[:8]:                                               # L3: small batches
+    ok = await do_one(item)                                          # your own logic
+    radar.observe(ok=ok)
+    if radar.assess().should_stop():                                 # degrading → stop for today
+        break
+    await simulate_page_activity(page)                               # L5
+    await human_sleep(6.0)                                           # L2
 ```
 
-(`pip install -e .`, or put `scripts/` on `sys.path` and drop the `mirage.` prefix.)
+More building blocks: `interaction_policy.Policy` (daily caps + minimum gaps that survive restarts),
+`network_resilience.retry_async` / `CircuitBreaker`. Without `pip install`, put `scripts/` on
+`sys.path` and drop the `mirage.` prefix.
 
-**Make it yours.** Every number is a plain constant or a constructor argument: rate profiles in
+### 2. Optional route: harden an existing MediaCrawler install
+
+If you already run [MediaCrawler](https://github.com/NanmiCoder/MediaCrawler), one command patches all
+five layers into it (`-p all` covers Xiaohongshu, Douyin, Kuaishou, Bilibili, Weibo, Tieba, Zhihu):
+
+```bash
+python scripts/apply_hardening.py /path/to/MediaCrawler --dry-run   # see exactly what would change
+python scripts/apply_hardening.py /path/to/MediaCrawler             # apply (every touched file is backed up first)
+python scripts/apply_hardening.py /path/to/MediaCrawler --check     # health-check all five layers
+```
+
+Changed your mind? `--revert` restores every touched file from its backup, then deletes those backups
+and the helper files Mirage deployed (`config/safe_profile.py`, `tools/human_behavior.py` and a small
+`.mirage-deployed.json` manifest). Files you created or edited yourself are left alone. Ran it twice?
+It's idempotent — zero diff.
+
+## Make it yours
+
+Every number is a plain constant or a constructor argument: rate profiles in
 `PROFILES` (`scripts/safe_profile.py`) and `SAFE_PARAMS` (`scripts/apply_hardening.py`); daily caps and
-minimum gaps in `DEFAULT_LIMITS` / `MIN_GAP` (`scripts/interaction_policy.py`, or `Policy(limits=...)`);
-radar thresholds in `DEFAULT_THRESHOLDS` (`scripts/soft_ban_radar.py`, or `SoftBanRadar(thresholds=...)`);
-device profiles from a seed via `DeviceProfile.from_seed(seed)`, with the device bundles in
-`scripts/device_profile.py`. Lowering the limits is always fine; raising them is not recommended.
+minimum gaps in `DEFAULT_LIMITS` / `MIN_GAP` (`scripts/interaction_policy.py`, or `Policy(limits=...)`)
+and per platform in `scripts/platform_adapters.py`; radar thresholds in `DEFAULT_THRESHOLDS`
+(`scripts/soft_ban_radar.py`, or `SoftBanRadar(thresholds=...)`); device profiles from a seed via
+`DeviceProfile.from_seed(seed)`, with the device bundles in `scripts/device_profile.py`. Lowering the
+limits is always fine; raising them is not recommended.
 
-The same rules hold on every route: dry-run or review the diff before anything is written, throwaway
-accounts only, ramp up slowly, and you run anything that opens a browser or interacts yourself.
+The same rules hold on every route: dry-run or review the diff before anything is written, your own
+(test) account only, ramp up slowly, and you run anything that opens a browser or interacts yourself.
+
+## Interaction loop: restrained browsing, a little interaction
+
+`MirageLoop(page, platform=...)` browses like one person on your own account — lots of scrolling and
+reading, an occasional like / collect / follow — under per-platform daily caps, with `dry_run=True` by
+default and a circuit breaker on risk-control dialogs. It works on all seven platforms; each one is a
+data entry in [`scripts/platform_adapters.py`](scripts/platform_adapters.py).
+
+| Platform | like | collect | follow | comment |
+|---|---|---|---|---|
+| `xhs` Xiaohongshu | verified | verified | verified | verified |
+| `dy` Douyin / `ks` Kuaishou / `zhihu` Zhihu | unverified | unverified | unverified | unverified |
+| `bili` Bilibili / `wb` Weibo | unverified | unsupported | unverified | unverified |
+| `tieba` Tieba | unverified | unverified | unsupported | unverified |
+
+**Unverified** selectors were written without opening the site: check them on your own account in
+dry-run (it only moves the mouse and prints what it found) before any real run. **Unsupported** actions
+are skipped, never attempted. Caps, gaps and details: [docs/interaction-safety.md](docs/interaction-safety.md).
 
 ## The radar — Mirage's actual differentiator
 
@@ -141,7 +177,7 @@ leak that no injected script can reach.
 ## Features
 
 <details open>
-<summary><strong>Five hardening layers</strong> — one command, all 7 MediaCrawler platforms</summary>
+<summary><strong>Five hardening layers</strong> — in your own scripts, or one command for all 7 MediaCrawler platforms</summary>
 
 | Layer | Signal it removes | How |
 |---|---|---|

@@ -13,7 +13,8 @@ Usage:
   python apply_hardening.py /path/to/MediaCrawler            # patch
   python apply_hardening.py /path/to/MediaCrawler --dry-run  # show what would change, do not write to disk
   python apply_hardening.py /path/to/MediaCrawler --check    # health check: each hardening layer status
-  python apply_hardening.py /path/to/MediaCrawler --revert   # fully restore from .bak
+  python apply_hardening.py /path/to/MediaCrawler --revert   # restore from .bak, then remove the backups
+                                                             # and the helper files mirage deployed
 
 Five layers of protection:
   L1 stealth.min.js auto-injection   -> hide navigator.webdriver and other automation fingerprints
@@ -24,6 +25,8 @@ Five layers of protection:
 """
 
 import argparse
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -32,6 +35,7 @@ import urllib.request
 
 MARK = "[xhs-stealth]"          # idempotent marker
 BAK_SUFFIX = ".xhs-stealth.bak"  # backup suffix
+MANIFEST = ".mirage-deployed.json"  # at the install root: files mirage created (removed again by --revert)
 STEALTH_URL = (
     "https://raw.githubusercontent.com/berstend/puppeteer-extra/master/"
     "packages/puppeteer-extra-plugin-stealth/evasions/_utils/stealth.min.js"
@@ -434,9 +438,53 @@ def ensure_stealth_js(path, dry):
             return
         with open(path, "wb") as f:
             f.write(data)
+        _record_created(_root_of_stealth(path), path)
         print(f"    {_g('✓')} downloaded ({len(data)//1024}KB)")
     except Exception as e:
         print(f"    {_y('⚠')} download failed ({e}). MediaCrawler usually ships its own copy — safe to ignore.")
+
+
+# ════════════════════════════════════════════════════════════════════
+# Manifest of files mirage created (so --revert removes exactly those, nothing else)
+# ════════════════════════════════════════════════════════════════════
+HELPERS = (("safe_profile.py", ("config", "safe_profile.py")),
+           ("human_behavior.py", ("tools", "human_behavior.py")))
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        h.update(f.read())
+    return h.hexdigest()
+
+
+def _root_of_stealth(path):
+    return os.path.dirname(os.path.dirname(os.path.abspath(path)))     # <root>/libs/stealth.min.js
+
+
+def _load_manifest(root):
+    try:
+        with open(os.path.join(root, MANIFEST), encoding="utf-8") as f:
+            data = json.load(f)
+        return data.get("created", {}) if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_manifest(root, created):
+    path = os.path.join(root, MANIFEST)
+    if not created:
+        if os.path.isfile(path):
+            os.remove(path)
+        return
+    write(path, json.dumps({"tool": "mirage", "created": created}, indent=2, sort_keys=True) + "\n")
+
+
+def _record_created(root, path):
+    """Remember a file mirage created, with its hash: --revert removes it only if still unedited."""
+    created = _load_manifest(root)
+    created[os.path.relpath(path, root)] = _sha256(path)
+    _save_manifest(root, created)
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -445,10 +493,7 @@ def ensure_stealth_js(path, dry):
 def deploy_modules(root, dry):
     print(_b("\n[deploy] helper scripts -> target config/ and tools/"))
     here = os.path.dirname(os.path.abspath(__file__))
-    plan = [
-        ("safe_profile.py", os.path.join(root, "config", "safe_profile.py")),
-        ("human_behavior.py", os.path.join(root, "tools", "human_behavior.py")),
-    ]
+    plan = [(name, os.path.join(root, *rel)) for name, rel in HELPERS]
     for name, dst in plan:
         src = os.path.join(here, name)
         if not os.path.isfile(src):
@@ -460,6 +505,7 @@ def deploy_modules(root, dry):
             print(f"    {_y('[dry]')} would deploy {name} -> {os.path.relpath(dst, root)}")
             continue
         shutil.copy2(src, dst)
+        _record_created(root, dst)
         print(f"    {_g('✓')} deployed {name}")
 
 
@@ -486,22 +532,74 @@ def do_check(files):
     print(f"  {_g('✓') if os.path.isfile(sj) else _r('✗')} stealth.min.js resource")
 
 
-def do_revert(files, root):
+def _restore(path):
+    """Restore one file from its .bak and delete the backup. Returns True if it did."""
+    bak = path + BAK_SUFFIX
+    if not os.path.isfile(bak):
+        return False
+    shutil.copy2(bak, path)
+    os.remove(bak)
+    print(f"  {_g('✓')} restored {os.path.basename(path)} (backup removed)")
+    return True
+
+
+def _still_hardened_elsewhere(root, reverted):
+    """Platforms other than the ones just reverted that still carry a core.py backup (i.e. are still hardened)."""
+    left = []
+    for plat, (pdir, _, _) in PLATFORMS.items():
+        if plat in reverted:
+            continue
+        if os.path.isfile(os.path.join(root, "media_platform", pdir, "core.py") + BAK_SUFFIX):
+            left.append(plat)
+    return left
+
+
+def _remove_created(root):
+    """Remove files mirage created (manifest), only if unedited since. Installs hardened by
+    older versions have no manifest: a helper is removed only if byte-identical to ours."""
+    created = _load_manifest(root)
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = dict(created)
+    if not created:
+        for name, rel in HELPERS:
+            dst, src = os.path.join(root, *rel), os.path.join(here, name)
+            if os.path.isfile(dst) and os.path.isfile(src) and _sha256(dst) == _sha256(src):
+                candidates[os.path.relpath(dst, root)] = _sha256(src)
+    removed = 0
+    for rel, digest in candidates.items():
+        path = os.path.join(root, rel)
+        if not os.path.isfile(path):
+            continue
+        if _sha256(path) != digest:
+            print(f"  {_y('·')} kept {rel}: edited since mirage created it")
+            continue
+        os.remove(path)
+        removed += 1
+        print(f"  {_g('✓')} removed {rel} (created by mirage)")
+    _save_manifest(root, {})                # forget everything: edited files stay, as the user's
+    return removed
+
+
+def do_revert(files, root, reverted=()):
+    """Undo hardening for one platform: restore its core.py from .bak and delete that backup.
+    Shared files (base_config.py, cdp_browser.py) and everything mirage created (helpers, a
+    downloaded stealth.min.js, the manifest) are restored/removed once no other platform is
+    still hardened — so reverting one of several platforms doesn't strip the others."""
     print(_b("\n═══ Revert from .bak ═══"))
-    restored = 0
-    for p in list(files.values()) + [
-        os.path.join(root, "config", "safe_profile.py"),
-        os.path.join(root, "tools", "human_behavior.py"),
-    ]:
-        bak = p + BAK_SUFFIX
-        if os.path.isfile(bak):
-            shutil.copy2(bak, p)
-            print(f"  {_g('✓')} restored {os.path.basename(p)}")
-            restored += 1
-    if restored == 0:
-        print(f"  {_y('No .xhs-stealth.bak backup found')}")
+    restored = int(_restore(files["core"]))
+    others = _still_hardened_elsewhere(root, set(reverted) | {files["platform"]})
+    removed = 0
+    if others:
+        print(f"  {_y('·')} shared files kept: still hardened for {', '.join(others)} "
+              f"(revert those too, or use -p all)")
     else:
-        print(f"  {_g(f'Restored {restored} file(s)')} (.bak kept, so you can revert again)")
+        for key in ("base_config", "cdp"):
+            restored += int(_restore(files[key]))
+        removed = _remove_created(root)
+    if restored == 0 and removed == 0:
+        print(f"  {_y('Nothing to revert (no .xhs-stealth.bak backup or mirage-created file found)')}")
+    else:
+        print(f"  {_g(f'Restored {restored} file(s), removed {removed} mirage-created file(s)')}")
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -574,7 +672,8 @@ def main(argv=None):
                     help="platform: xhs|dy|ks|bili|wb|tieba|zhihu|all (default xhs)")
     ap.add_argument("--dry-run", action="store_true", help="only print the changes that would be made, write nothing")
     ap.add_argument("--check", action="store_true", help="health check: report the status of each hardening layer")
-    ap.add_argument("--revert", action="store_true", help="fully restore from .bak")
+    ap.add_argument("--revert", action="store_true",
+                    help="restore from .bak, delete the backups, remove helper files mirage deployed")
     ap.add_argument("--canary", action="store_true",
                     help="offline decay check: hardening still present / anchor drift / resource health (no browser)")
     args = ap.parse_args(argv)
@@ -600,7 +699,7 @@ def main(argv=None):
             continue
         if args.revert:
             print(_b(f"\n━━━ Revert {pname}({plat}) ━━━"))
-            do_revert(files, root)
+            do_revert(files, root, reverted=targets[:targets.index(plat) + 1])
             continue
         print(_b(f"\n━━━ Harden {pname}({plat}) · anti-crawl strength: {level} ━━━"))
         if args.dry_run:

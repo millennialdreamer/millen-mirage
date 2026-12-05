@@ -23,7 +23,7 @@
 
 ---
 
-> **仅限学习研究与防御性测试。** Mirage 自身不破解验证码、不绕过登录认证，默认遇到平台验证即停止。只能用于你本人的账号，并遵守各平台条款。使用前请先阅读[免责声明](DISCLAIMER.md)和[使用边界](docs/usage-policy.md)。
+> **仅限学习研究与防御性测试。** Mirage 自身不破解验证码、不绕过登录认证，默认遇到平台验证即停止。只能用于你本人的账号。绝大多数平台的服务条款本来就禁止自动化访问和自动化互动，Mirage 不会改变这一点；用不用由你判断，风险由你承担。使用前请先阅读[免责声明](DISCLAIMER.md)和[使用边界](docs/usage-policy.md)。
 
 
 市面上的反检测工具都在帮你**看起来像人**，但没有一个会告诉你**什么时候已经不管用了**。
@@ -41,40 +41,64 @@ Mirage 两件事都做：
 
 ```bash
 git clone https://github.com/millennialdreamer/millen-mirage.git && cd millen-mirage
-
-# 1. 先看清楚会改什么 —— 一个字节都不会写
-python scripts/apply_hardening.py /path/to/MediaCrawler --dry-run
-
-# 2. 正式执行（每个动到的文件都先备份）
-python scripts/apply_hardening.py /path/to/MediaCrawler
-
-# 3. 体检五层加固是不是都还在
-python scripts/apply_hardening.py /path/to/MediaCrawler --check
+pip install -e .        # 核心零第三方依赖
 ```
 
-后悔了？`--revert` 从备份完整还原。跑了两遍？幂等，零 diff。
-
-核心加固**零第三方依赖**，clone 下来就能跑。
-
-## 方法优先 —— MediaCrawler 只是其中一条路，不是前提
+### 1. 方法：用在任何 Playwright 脚本里
 
 五层加固是一套方法，不只是 MediaCrawler 补丁：抹掉自动化痕迹、让指纹自洽（L1）；所有等待都用右偏分布抖动，不用固定或均匀随机的 sleep（L2）；小批量、单并发、有头的真 Chrome（L3）；新打开的页面先停留几秒再动（L4）；步骤之间用带缓动的鼠标轨迹和滚动让页面"活着"（L5）。再给雷达每个请求喂一条观测，降级来之前就能看到。
-
-这些模块可以单独 import 到任何 Playwright 脚本里，不需要 MediaCrawler：
 
 ```python
 from mirage.human_behavior import warmup, human_sleep, simulate_page_activity   # L2 / L4 / L5
 from mirage.device_profile import DeviceProfile                                 # L1
 from mirage.soft_ban_radar import SoftBanRadar                                  # 预警
-from mirage.interaction_policy import Policy                                    # 每日上限 + 最小间隔
-from mirage.network_resilience import retry_async, CircuitBreaker               # 重试 / 熔断
+
+profile = DeviceProfile.from_seed("my-test-account")
+await context.add_init_script(script=profile.to_init_script())       # L1：同一份自洽档案
+radar = SoftBanRadar(account="my-test-account")
+
+await page.goto(url); await warmup()                                 # L4
+for item in batch[:8]:                                               # L3：小批量
+    ok = await do_one(item)                                          # 你自己的逻辑
+    radar.observe(ok=ok)
+    if radar.assess().should_stop():                                 # 在降级 → 今天停
+        break
+    await simulate_page_activity(page)                               # L5
+    await human_sleep(6.0)                                           # L2
 ```
 
-（`pip install -e .`；或者把 `scripts/` 加进 `sys.path`，去掉 `mirage.` 前缀。）
+其他积木：`interaction_policy.Policy`（每日上限 + 最小间隔，重启不清零）、`network_resilience.retry_async` / `CircuitBreaker`。不想 `pip install` 的话，把 `scripts/` 加进 `sys.path`，去掉 `mirage.` 前缀。
 
-**改成你自己的。** 每个数字都是普通常量或构造参数：速率档位在 `PROFILES`（`scripts/safe_profile.py`）和 `SAFE_PARAMS`（`scripts/apply_hardening.py`）；每日上限和最小间隔在 `DEFAULT_LIMITS` / `MIN_GAP`（`scripts/interaction_policy.py`，或 `Policy(limits=...)`）；雷达阈值在 `DEFAULT_THRESHOLDS`（`scripts/soft_ban_radar.py`，或 `SoftBanRadar(thresholds=...)`）；设备画像用 `DeviceProfile.from_seed(seed)` 从种子生成，设备组合在 `scripts/device_profile.py`。往低调永远可以，往高调不建议。
+### 2. 可选路线：给已有的 MediaCrawler 一键加固
 
-每条路线都守同样的规矩：写入之前先 dry-run 或先看 diff；只用小号；慢慢加量；凡是会开浏览器或真互动的，都由你自己运行。
+如果你本来就在用 [MediaCrawler](https://github.com/NanmiCoder/MediaCrawler)，一条命令把五层都打进去（`-p all` 覆盖小红书、抖音、快手、B 站、微博、贴吧、知乎）：
+
+```bash
+python scripts/apply_hardening.py /path/to/MediaCrawler --dry-run   # 先看清楚会改什么，一个字节都不写
+python scripts/apply_hardening.py /path/to/MediaCrawler             # 正式执行（每个动到的文件都先备份）
+python scripts/apply_hardening.py /path/to/MediaCrawler --check     # 体检五层加固是不是都还在
+```
+
+后悔了？`--revert` 从备份还原每个动过的文件，然后删掉这些备份和 Mirage 部署进去的辅助文件（`config/safe_profile.py`、`tools/human_behavior.py`，以及一个小清单 `.mirage-deployed.json`）。你自己建的、改过的文件不动。跑了两遍？幂等，零 diff。
+
+## 改成你自己的
+
+每个数字都是普通常量或构造参数：速率档位在 `PROFILES`（`scripts/safe_profile.py`）和 `SAFE_PARAMS`（`scripts/apply_hardening.py`）；每日上限和最小间隔在 `DEFAULT_LIMITS` / `MIN_GAP`（`scripts/interaction_policy.py`，或 `Policy(limits=...)`），各平台的在 `scripts/platform_adapters.py`；雷达阈值在 `DEFAULT_THRESHOLDS`（`scripts/soft_ban_radar.py`，或 `SoftBanRadar(thresholds=...)`）；设备画像用 `DeviceProfile.from_seed(seed)` 从种子生成，设备组合在 `scripts/device_profile.py`。往低调永远可以，往高调不建议。
+
+每条路线都守同样的规矩：写入之前先 dry-run 或先看 diff；只用你自己的（测试）账号；慢慢加量；凡是会开浏览器或真互动的，都由你自己运行。
+
+## 互动循环：克制地浏览，偶尔互动一下
+
+`MirageLoop(page, platform=...)` 在你自己的账号上像一个人那样浏览——大量滑动和阅读，偶尔点个赞、收藏、关注——受各平台每日上限约束，默认 `dry_run=True`，碰到风控弹窗就熔断。七个平台都能用，每个平台是 [`scripts/platform_adapters.py`](scripts/platform_adapters.py) 里的一条数据。
+
+| 平台 | 点赞 | 收藏 | 关注 | 评论 |
+|---|---|---|---|---|
+| `xhs` 小红书 | 已验证 | 已验证 | 已验证 | 已验证 |
+| `dy` 抖音 / `ks` 快手 / `zhihu` 知乎 | 未验证 | 未验证 | 未验证 | 未验证 |
+| `bili` B 站 / `wb` 微博 | 未验证 | 不支持 | 未验证 | 未验证 |
+| `tieba` 贴吧 | 未验证 | 未验证 | 不支持 | 未验证 |
+
+**未验证**的选择器是没打开网站写的：真跑之前，先在你自己的账号上用 dry-run 检查（它只把鼠标移过去、打印找到了什么）。**不支持**的动作直接跳过，不会去尝试。上限、间隔和细节见 [docs/interaction-safety.md](docs/interaction-safety.md)。
 
 ## 雷达 —— Mirage 真正的差异点
 
@@ -122,7 +146,7 @@ $ mirage radar
 ## 功能
 
 <details open>
-<summary><strong>五层加固</strong> —— 一条命令，覆盖 MediaCrawler 全部 7 个平台</summary>
+<summary><strong>五层加固</strong> —— 用在你自己的脚本里，或一条命令覆盖 MediaCrawler 全部 7 个平台</summary>
 
 | 层 | 消除的破绽 | 怎么做的 |
 |---|---|---|

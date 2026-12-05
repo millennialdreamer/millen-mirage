@@ -59,16 +59,23 @@ def test_selectors_stay_chinese():
     through exactly the regression it exists to catch.
     """
     import human_interaction
+    import platform_adapters
 
     # platform -> element -> one CJK substring at least one of its selectors must contain
     required = {
         "xhs": {"like": "赞", "collect": "收藏", "follow": "关注", "comment_box": "评论"},
-        "dy": {"like": "赞", "follow": "关注", "comment_box": "评论"},
+        "dy": {"like": "赞", "collect": "收藏", "follow": "关注", "comment_box": "评论"},
+        "ks": {"like": "赞", "collect": "收藏", "follow": "关注", "comment_box": "评论"},
         "bili": {"like": "赞", "follow": "关注", "comment_box": "评论"},
+        "wb": {"like": "赞", "follow": "关注", "comment_box": "评论"},
+        "tieba": {"like": "赞", "collect": "收藏", "comment_box": "回复"},
+        "zhihu": {"like": "赞同", "collect": "收藏", "follow": "关注", "comment_box": "评论"},
     }
+    # The compatibility view must mirror the adapter table exactly.
+    assert human_interaction.SELECTORS == {c: dict(a.selectors) for c, a in platform_adapters.ADAPTERS.items()}
     missing = []
     for plat, elements in required.items():
-        sels = human_interaction.SELECTORS.get(plat)
+        sels = platform_adapters.ADAPTERS[plat].selectors if plat in platform_adapters.ADAPTERS else None
         assert sels, f"SELECTORS lost the whole {plat!r} platform"
         for key, needle in elements.items():
             candidates = sels.get(key, [])
@@ -79,7 +86,7 @@ def test_selectors_stay_chinese():
         "\nThese are the rendered aria-label and button text on the target sites — a "
         "translated selector matches nothing and the interactor just reports "
         "'button not found' forever. See the DO-NOT-TRANSLATE note in "
-        "scripts/human_interaction.py."
+        "scripts/platform_adapters.py."
     )
 
 
@@ -155,7 +162,7 @@ def test_prose_is_english():
     """Comments and docstrings are English; only the guarded data literals above may be CJK."""
     allowed = {
         "mirage_loop.py": 4,          # DANGER_PHRASES (3 lines) + the 验证/安全 dialog check
-        "human_interaction.py": 20,   # SELECTORS
+        "platform_adapters.py": 36,   # per-platform selectors (7 platforms) + the DO-NOT-TRANSLATE note
         "network_resilience.py": 1,   # _NOT_RETRYABLE_PATTERNS
     }
     cjk = re.compile(r"[一-鿿]")

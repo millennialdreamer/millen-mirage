@@ -22,7 +22,7 @@ is not responsible for misuse.
    Run `--dry-run` twice before submitting.
 5. **Some Chinese literals are data — do not translate them.** The source and docs are English, but a
    handful of strings are the exact bytes the target platforms emit: the risk-control phrases in
-   `DANGER_PHRASES`, the CJK `aria-label` / button text in `SELECTORS`, the error strings in
+   `DANGER_PHRASES`, the CJK `aria-label` / button text in the selectors in `platform_adapters.py`, the error strings in
    `_NOT_RETRYABLE_PATTERNS`. They look like an unfinished translation; they are not. Translating them
    fails *silently* — the circuit breaker stops matching, selectors match nothing, hard failures get
    retried — which is why `tests/test_i18n_guards.py` enforces it instead of a code comment. If you add

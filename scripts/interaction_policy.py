@@ -8,6 +8,7 @@ Three mechanisms:
   3. **Cross-session counter persistence**: stored in ~/.mirage/interaction_state.json;
      **restarting the program does not reset it** (otherwise restarting would bypass the caps), and it only auto-resets across days.
 
+Per-platform caps and gaps live in platform_adapters.py (never above DEFAULT_LIMITS / below MIN_GAP).
 The numbers are based on conservative understanding of Xiaohongshu risk control (mass liking/instant likes/batch follows are high-
 risk areas); they are empirical values.
 Users may lower them according to their own account status; raising them is never recommended.
@@ -46,8 +47,12 @@ _TIME_SLOTS = {
 class Policy:
     def __init__(self, state_path: str = "~/.mirage/interaction_state.json",
                  limits: Optional[dict[str, int]] = None, conservative: bool = False,
-                 platform_tz: str = "Asia/Shanghai") -> None:
+                 platform_tz: str = "Asia/Shanghai",
+                 min_gap: Optional[dict[str, int]] = None) -> None:
         """
+        min_gap — per-action minimum seconds between two of the same action; merged over MIN_GAP
+            (MirageLoop passes the platform adapter's gaps here).
+
         platform_tz — IANA time zone of the target platform.
             Default "Asia/Shanghai" (for domestic platforms like Xiaohongshu).
             Overseas users (e.g., Tokyo) operating a domestic platform should still use "Asia/Shanghai",
@@ -55,6 +60,7 @@ class Policy:
         """
         self.path = os.path.expanduser(state_path)
         self.limits = dict(limits or DEFAULT_LIMITS)
+        self.min_gap = {**MIN_GAP, **(min_gap or {})}
         if conservative:                         # new account / cold-start period: cut caps to 1/3
             self.limits = {k: max(1, v // 3) for k, v in self.limits.items()}
         self._counts: dict[str, int] = {}     # action -> today's count
@@ -84,7 +90,7 @@ class Policy:
         """Allowed only if today's cap is not exceeded and the minimum gap since the last same action has elapsed."""
         if self._counts.get(action, 0) >= self.limits.get(action, 0):
             return False
-        return (time.time() - self._last.get(action, 0)) >= MIN_GAP.get(action, 0)
+        return (time.time() - self._last.get(action, 0)) >= self.min_gap.get(action, 0)
 
     def record(self, action: str) -> None:
         """Call only after confirming the interaction took effect: increment count, record timestamp, persist immediately."""

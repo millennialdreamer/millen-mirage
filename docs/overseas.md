@@ -7,9 +7,9 @@
 | Layer | Platform / library | Account | Ban risk | Difficulty |
 |----|-----------|------|---------|------|
 | **A Public content** | [yt-dlp](https://github.com/yt-dlp/yt-dlp) (YouTube + 1800 sites, actively updated daily) / [gallery-dl](https://github.com/mikf/gallery-dl) (image galleries) | No | Almost none | ✅ Use directly, most stable |
-| **B Account-state** | [twscrape](https://github.com/vladkens/twscrape)(X) / [instaloader](https://github.com/instaloader/instaloader)(IG) / [TikTok-Api](https://github.com/davidteather/TikTok-Api)(TikTok) | Needs cookie / account | **High** | ⚠️ Account + proxy + pacing |
+| **B Account-state** | [twscrape](https://github.com/vladkens/twscrape)(X) / [instaloader](https://github.com/instaloader/instaloader)(IG) / [TikTok-Api](https://github.com/davidteather/TikTok-Api)(TikTok) | Needs cookie / account | **High** | ⚠️ Your own account + pacing |
 
-**Ask yourself first**: if you only need public videos/images → layer A, yt-dlp all the way, don't touch accounts. If you need account-state data (following/private/interactions) → layer B, be ready for account warming + heavy investment.
+**Ask yourself first**: if you only need public videos/images → layer A, yt-dlp all the way, don't touch accounts. If you need account-state data (following/private/interactions) → layer B, which means your own logged-in account, restrained browsing with a little interaction, and a lot of patience. Most of these platforms' terms prohibit automated access outright; that risk is yours.
 
 ## The real difficulty of layer B: every account library fails on pacing
 
@@ -28,7 +28,7 @@ twscrape uses **curl-cffi** for TLS impersonation—exactly the same approach re
 ## Mirage's boundaries
 
 - Mirage hardens the web version of MediaCrawler's behavior layer; overseas platforms are a different set of libraries. **Mirage does not take over.**
-- What can be borrowed is the **methodology**: layer B account libraries fear bans → use Mirage's pacing approach (jitter / quota / backoff / circuit breaker) + residential proxy + account warming.
+- What can be borrowed is the **methodology**: layer B account libraries fear bans → use Mirage's pacing approach (jitter / quota / backoff / circuit breaker) on your own account, with restrained browsing and a little interaction. Mirage does not recommend buying proxies, rotating IPs, or running several accounts to spread load.
 - What Mirage can give is **signposts**: public content yt-dlp, X twscrape, IG instaloader, TikTok TikTok-Api.
 
 ## One-liner

@@ -5,8 +5,8 @@ Mirage is a suite of **anti-detection hardening tools + security methodology**, 
 ## ✅ Allowed Use
 
 - Learning the **technical principles** of crawler anti-detection and risk-control evasion
-- Running compliant scraping / interaction **tests** on **your own alt accounts**
-- Academic research, security research, and personal-project data collection (within the scope allowed by platform terms)
+- Running scraping / interaction **tests** on **your own accounts** (ideally a test account): restrained browsing with a little interaction, never volume
+- Academic research, security research, and small personal-project data collection. Note that most platforms' terms already prohibit automated access; Mirage does not change that, and the decision and its consequences are yours
 
 ## ❌ Explicitly Prohibited
 
