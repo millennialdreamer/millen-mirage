@@ -1,4 +1,6 @@
-<h1 align="center">Mirage</h1>
+<p align="center"><b>English</b> · <a href="./README_zh.md">中文</a></p>
+
+# millen-mirage
 
 <p align="center">
   <strong>Know you're being throttled — before you're banned.</strong>
@@ -16,10 +18,6 @@
   <img alt="Dependencies" src="https://img.shields.io/badge/core%20deps-zero-brightgreen">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-7-orange">
   <img alt="License" src="https://img.shields.io/badge/license-research--only-lightgrey">
-</p>
-
-<p align="center">
-  🇨🇳 中文文档：<a href="./README_zh.md">README_zh.md</a>
 </p>
 
 ---
@@ -312,6 +310,10 @@ and boundaries — not an endorsement of any particular use.
 Interaction engine defaults to `dry_run=True`, stops on captcha rather than attempting to defeat it, and
 enforces daily quotas below what a heavy human user would hit. See
 [docs/usage-policy.md](docs/usage-policy.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). The checks to run before a pull request are under [Development](#development).
 
 ## License
 
