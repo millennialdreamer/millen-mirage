@@ -79,8 +79,10 @@ DEFAULT_THRESHOLDS = {
     "success_drop_alert": 0.30,
 }
 
-# Per-signal weights (honeypot is hard evidence, separately given the highest severity)
-WEIGHTS = {"captcha": 26, "completeness": 24, "latency": 16, "success": 22, "honeypot": 12}
+# Per-signal weights (honeypot is hard evidence, separately given the highest severity).
+# Completeness carries the most weight: a soft block usually returns 200 with fewer fields
+# well before latency or CAPTCHA rate moves, so it is the earliest of the trend signals.
+WEIGHTS = {"completeness": 28, "captcha": 24, "success": 20, "latency": 16, "honeypot": 12}
 
 
 @dataclass
@@ -237,6 +239,10 @@ class SoftBanRadar:
         # contradicting this module calling them hard evidence.
         if hp:
             score = max(score, 40)                  # one hit immediately enters warning range
+        # A completeness drop at alert level is the classic shadow-throttle tell and usually the
+        # first thing to move; on its own it must already say "slow down", not just "watch".
+        if sev.get("completeness", 0.0) >= 1.0:
+            score = max(score, 35)
         score = max(0, min(100, score))
 
         if score >= 60:

@@ -95,6 +95,27 @@ def test_radar_detects_silent_shrink_alone():
     assert r.assess().level != "normal", "Silent shrink is the most typical soft-ban symptom, must not miss it"
 
 
+def test_radar_alert_level_shrink_alone_says_slow_down():
+    """A completeness drop past the alert threshold is the earliest soft-block signal, so on its own it must reach warning."""
+    r = _radar("shrink-alert")
+    for _ in range(40):
+        r.observe(ok=True, latency=1.0, completeness=1.0)
+    for _ in range(20):
+        r.observe(ok=True, latency=1.0, completeness=0.70)
+    v = r.assess()
+    assert v.level == "warning" and v.should_slow_down(), "Alert-level silent shrink alone must say slow down"
+
+
+def test_radar_mild_shrink_alone_stays_below_warning():
+    """A mild drop (between warn and alert) should only raise watch, not jump to warning."""
+    r = _radar("shrink-mild")
+    for _ in range(40):
+        r.observe(ok=True, latency=1.0, completeness=1.0)
+    for _ in range(20):
+        r.observe(ok=True, latency=1.0, completeness=0.85)
+    assert r.assess().level in ("normal", "watch")
+
+
 def test_radar_honeypot_is_conclusive_not_diluted():
     """A honeypot hit is documented as "conclusive evidence", so it must not be diluted into "normal" by other normal signals."""
     r = _radar("hp")
