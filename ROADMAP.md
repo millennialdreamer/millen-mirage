@@ -5,17 +5,16 @@ What's here, what's coming, and — just as importantly — what this project wi
 ## Shipped
 
 **Hardening**
-- Five behavior layers, one command, all 7 MediaCrawler platforms (`-p all`)
-- Idempotent patching with atomic write → AST validation → rollback on failure
+- Five behavior layers as standalone modules for any Playwright script
+- A patcher for people who already have a MediaCrawler copy (upstream was discontinued in December
+  2026; kept as is, no new features): idempotent patching with atomic write → AST validation → rollback on failure
 - `--dry-run`, `--check`, `--revert`; every touched file backed up before the first write, and
   `--revert` removes the backups and the helper files it deployed
-- Regression suite runs the real regex anchors against a real MediaCrawler checkout
+- CI applies, checks and reverts the patcher on a small fixture tree
 
 **Observability** *(the part other tools skip)*
 - `mirage radar` — soft-ban early warning from five leading indicators, with cross-session
   baselines, per-account isolation, and an explicit refusal to guess on small samples
-- `mirage canary` — offline hardening health check with meaningful exit codes
-- `mirage guard-install` — git hook that warns when an upstream pull wipes your patches
 
 **Fingerprint**
 - `mirage profile` — one coherent device profile per account, with a contradiction audit

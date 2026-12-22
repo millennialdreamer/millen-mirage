@@ -3,8 +3,8 @@
 > Bottom line upfront: Douyin's signature anti-crawling is **four gates stacked**. Reverse-engineering from scratch is a bottomless pit recognized industry-wide by 2026
 > (industry phrase: *"Most TikTok Scrapers on GitHub Are Dead"*). The correct solution is not building the signature yourself, but
 > **bridging to the actively maintained existing library [F2](https://github.com/Johnserf-Seed/f2) (Apache-2.0)**—it has already solved all four gates.
-> Mirage's role is **to provide a correct bridging template + `mirage canary` monitoring for failure**, not to take over, not to reverse-engineer itself, not to guarantee upstream compatibility
-> (this is MediaCrawler's request layer, not Mirage's behavior layer).
+> Mirage's role is **to provide a correct bridging template**, not to take over, not to reverse-engineer itself, not to guarantee upstream compatibility
+> (this is the request layer of your own tool, not Mirage's behavior layer).
 
 ## Where Exactly Douyin Blocks You (Four Gates, End-to-End Testing)
 
@@ -37,12 +37,12 @@ A runnable bridging reference template is at [`examples/douyin_signature_bridge.
 
 1. **Reverse-engineering from scratch = bottomless pit**: Douyin's a_bogus/msToken uses ollvm obfuscation + VMP + frequent changes; reverse-engineered results often have a lifespan of less than several weeks, and a solo maintainer can't keep up.
 2. **F2 is already keeping up**: dedicated maintenance + community + updates with Douyin changes—stand on its shoulders, don't reinvent the wheel.
-3. **Belongs to request layer, not behavior layer**: What Mirage hardens is "human-likeness" (behavior layer); the signature is MediaCrawler's request layer. If Mirage takes it over, it becomes tightly coupled with upstream and breaks when upstream changes. So Mirage **only provides a bridging template + uses `mirage canary` to monitor whether anchors/hardening are mismatched**, not taking over.
+3. **Belongs to request layer, not behavior layer**: What Mirage works on is "human-likeness" (behavior layer); signing belongs to the request layer. If Mirage took it over, it would be tied to the platform's signing changes and break with them. So Mirage **only provides a bridging template**, not taking over.
 
 ## Maintenance Reality (Honest, No Guarantees)
 
 - This layer **will** fail as Douyin changes—this is the nature of signature anti-crawling, not a bug.
-- Survival strategy: **rely on F2 upstream + `mirage canary` periodic offline health checks + wait for F2 to catch up when it fails** (or switch to [Evil0ctal's API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)).
+- Survival strategy: **rely on F2 upstream + watch your own success rate (the soft-ban radar) + wait for F2 to catch up when it fails** (or switch to [Evil0ctal's API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)).
 - Douyin's anti-crawling intensity is **the highest** among all platforms; only use burner accounts, low frequency, and always be ready for failure. Never promise "permanently available".
 
 ## Comparison with Xiaohongshu (Much Easier Signature Layer)
@@ -51,4 +51,4 @@ Xiaohongshu's `x-s` / `x-s-common` signatures are **much more manageable** than 
 
 ## In One Sentence
 
-**Douyin's signature four gates are fatal to reverse-engineer from scratch; the correct solution is bridging F2 (Apache-2.0, already solves all four gates) + curl_cffi for JA3, with Mirage providing the correct template + canary monitoring, not taking over, not building its own.**
+**Douyin's signature four gates are fatal to reverse-engineer from scratch; the correct solution is bridging F2 (Apache-2.0, already solves all four gates) + curl_cffi for JA3, with Mirage providing the correct template, not taking over, not building its own.**

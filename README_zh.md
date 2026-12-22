@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  一套给浏览器自动化做行为层加固的方法，给 <a href="https://github.com/NanmiCoder/MediaCrawler">MediaCrawler</a> 备了一条一键路线，
+  一套给你自己的浏览器自动化做行为层加固的方法，
   外加一个所有反检测工具都忘了做的预警雷达。
 </p>
 
@@ -32,10 +32,12 @@
 
 Mirage 两件事都做：
 
-1. **加固** —— 五层行为加固，可以用到你自己的自动化脚本里，也可以一条命令打进已有的 MediaCrawler 安装。
+1. **加固** —— 五层行为加固，用到你自己的自动化脚本里：可以照着方法做，也可以直接用现成的小模块。
 2. **可观测** —— 一个软封禁雷达，读五个先行指标，在封禁落地**之前**告诉你该减速了。
 
 > **为什么只有 Mirage 能做第 2 件事：** 反检测浏览器只看得到指纹，代理商只看得到 IP，打码平台只看得到验证码。只有 Mirage 站在那个唯一的位置上——*你注入了什么*、*你发出了什么*、*平台回了什么*，三者同时可见。
+
+> **MediaCrawler 已于 2026 年 12 月 8 日停止维护。** 作者收到平台的合规通知，删除了全部源代码并[归档仓库](https://github.com/NanmiCoder/MediaCrawler)。下面的快速开始完全不依赖它。如果你手里本来就有一份，看[手里已有 MediaCrawler 副本](#手里已有-mediacrawler-副本)。
 
 ## 快速开始
 
@@ -44,9 +46,7 @@ git clone https://github.com/millennialdreamer/millen-mirage.git && cd millen-mi
 pip install -e .        # 核心零第三方依赖
 ```
 
-### 1. 方法：用在任何 Playwright 脚本里
-
-五层加固是一套方法，不只是 MediaCrawler 补丁：抹掉自动化痕迹、让指纹自洽（L1）；所有等待都用右偏分布抖动，不用固定或均匀随机的 sleep（L2）；小批量、单并发、有头的真 Chrome（L3）；新打开的页面先停留几秒再动（L4）；步骤之间用带缓动的鼠标轨迹和滚动让页面"活着"（L5）。再给雷达每个请求喂一条观测，降级来之前就能看到。
+五层加固是一套方法，任何 Playwright 脚本都能用：抹掉自动化痕迹、让指纹自洽（L1：痕迹靠 `patchright` 启动，指纹靠下面的设备档案）；所有等待都用右偏分布抖动，不用固定或均匀随机的 sleep（L2）；小批量、单并发、有头的真 Chrome（L3）；新打开的页面先停留几秒再动（L4）；步骤之间用带缓动的鼠标轨迹和滚动让页面"活着"（L5）。再给雷达每个请求喂一条观测，降级来之前就能看到。
 
 ```python
 from mirage.human_behavior import warmup, human_sleep, simulate_page_activity   # L2 / L4 / L5
@@ -69,23 +69,11 @@ for item in batch[:8]:                                               # L3：小�
 
 其他积木：`interaction_policy.Policy`（每日上限 + 最小间隔，重启不清零）、`network_resilience.retry_async` / `CircuitBreaker`。不想 `pip install` 的话，把 `scripts/` 加进 `sys.path`，去掉 `mirage.` 前缀。
 
-### 2. 可选路线：给已有的 MediaCrawler 一键加固
-
-如果你本来就在用 [MediaCrawler](https://github.com/NanmiCoder/MediaCrawler)，一条命令把五层都打进去（`-p all` 覆盖小红书、抖音、快手、B 站、微博、贴吧、知乎）：
-
-```bash
-python scripts/apply_hardening.py /path/to/MediaCrawler --dry-run   # 先看清楚会改什么，一个字节都不写
-python scripts/apply_hardening.py /path/to/MediaCrawler             # 正式执行（每个动到的文件都先备份）
-python scripts/apply_hardening.py /path/to/MediaCrawler --check     # 体检五层加固是不是都还在
-```
-
-后悔了？`--revert` 从备份还原每个动过的文件，然后删掉这些备份和 Mirage 部署进去的辅助文件（`config/safe_profile.py`、`tools/human_behavior.py`，以及一个小清单 `.mirage-deployed.json`）。你自己建的、改过的文件不动。跑了两遍？幂等，零 diff。
-
 ## 改成你自己的
 
 每个数字都是普通常量或构造参数：速率档位在 `PROFILES`（`scripts/safe_profile.py`）和 `SAFE_PARAMS`（`scripts/apply_hardening.py`）；每日上限和最小间隔在 `DEFAULT_LIMITS` / `MIN_GAP`（`scripts/interaction_policy.py`，或 `Policy(limits=...)`），各平台的在 `scripts/platform_adapters.py`；雷达阈值在 `DEFAULT_THRESHOLDS`（`scripts/soft_ban_radar.py`，或 `SoftBanRadar(thresholds=...)`）；设备画像用 `DeviceProfile.from_seed(seed)` 从种子生成，设备组合在 `scripts/device_profile.py`。往低调永远可以，往高调不建议。
 
-每条路线都守同样的规矩：写入之前先 dry-run 或先看 diff；只用你自己的（测试）账号；慢慢加量；凡是会开浏览器或真互动的，都由你自己运行。
+规矩始终一样：写入之前先 dry-run 或先看 diff；只用你自己的（测试）账号；慢慢加量；凡是会开浏览器或真互动的，都由你自己运行。
 
 ## 互动循环：克制地浏览，偶尔互动一下
 
@@ -134,7 +122,6 @@ $ mirage radar
 | | Mirage | undetected-chromedriver / patchright | camoufox 等反检测浏览器 |
 |---|:--:|:--:|:--:|
 | 工作层面 | 行为 + 运维 | 浏览器驱动 | 浏览器引擎 |
-| 给你**已有的**爬虫打补丁 | ✅ | ❌ | ❌ |
 | CDP `Runtime.Enable` 泄漏 | ✅ *(靠 patchright)* | ✅ | ✅ |
 | Canvas / WebGL 伪造 | ⚠️ 注入级 | ❌ | ✅ 引擎级 |
 | 节奏控制、配额、熔断 | ✅ | ❌ | ❌ |
@@ -146,17 +133,15 @@ $ mirage radar
 ## 功能
 
 <details open>
-<summary><strong>五层加固</strong> —— 用在你自己的脚本里，或一条命令覆盖 MediaCrawler 全部 7 个平台</summary>
+<summary><strong>五层加固</strong> —— 用在你自己的脚本里</summary>
 
 | 层 | 消除的破绽 | 怎么做的 |
 |---|---|---|
-| **L1** stealth 注入 | `navigator.webdriver` 之类 | CDP 启动时自动注入 |
+| **L1** 痕迹 + 指纹 | `navigator.webdriver`、互相矛盾的指纹 | 用 `patchright` 启动；再在页面脚本运行前注入一份自洽的设备档案 |
 | **L2** 抖动睡眠 | 固定间隔 = 机器节拍 | 对数正态、右偏，跟真人一样 |
 | **L3** 批量 + 安全参数 | 突发暴露、headless | ≤8 条、真实 Chrome、单并发 |
 | **L4** 预热 | 一上来就直奔搜索 | 首次查询前停留 3–8 秒 |
 | **L5** 鼠标 + 滚动 | 睡眠期间页面完全冻结 | 带缓入缓出的贝塞尔曲线 |
-
-`-p all` 覆盖小红书、抖音、快手、B 站、微博、贴吧、知乎。
 </details>
 
 <details>
@@ -177,11 +162,9 @@ mirage profile worker-03 --emit fp.js
 </details>
 
 <details>
-<summary><strong>运维工具</strong> —— canary、上游守卫、验证码钩子</summary>
+<summary><strong>遇到平台验证时</strong> —— 停下来，交给你</summary>
 
-- `mirage canary <path>` —— 离线体检。补丁还在不在？上游重构把锚点弄坏了没？带退出码，CI 可以卡这个门。全程零网络请求。
-- `mirage guard-install <path>` —— 装一个 git hook，当上游 `pull` 悄悄覆盖掉你的加固时警告你。它只警告，绝不背着你改写第三方源码。
-- `MirageLoop(on_captcha=...)` —— **Mirage 不破解验证码。** 它只负责检测、交给你自己的打码方案、然后把恢复时机拟人化。解完立刻恢复原速本身就是机器特征。
+**Mirage 不破解验证码。** 它检测到验证就停。如果你传了 `MirageLoop(on_captcha=...)`，它会把页面交给你处理，等一会儿再继续。
 </details>
 
 <details>
@@ -205,6 +188,24 @@ python scripts/fingerprint_benchmark.py --detect-url  # 真实检测页 + 完整
 - **签名层（`a_bogus`、`x-s`、`msToken`）也不归我们管。** 我们直接把你指向仍在维护的库，而不是假装自己逆出来了——见 [docs/signature-layer.md](docs/signature-layer.md)。
 - **加固只降低概率，不消除风险。** 只要是自动化，照样可能被抓。
 
+## 手里已有 MediaCrawler 副本
+
+MediaCrawler 的上游已经没有了，作者也明确不支持另建公开仓库或公开 Fork。本项目不存放、不链接、也不帮忙找任何副本。如果你电脑里本来就有一份，补丁工具照样能用（`-p all` 覆盖小红书、抖音、快手、B 站、微博、贴吧、知乎）：
+
+```bash
+python scripts/apply_hardening.py /path/to/MediaCrawler --dry-run   # 先看清楚会改什么，一个字节都不写
+python scripts/apply_hardening.py /path/to/MediaCrawler             # 正式执行（每个动到的文件都先备份）
+python scripts/apply_hardening.py /path/to/MediaCrawler --check     # 检查五层加固是不是都在
+python scripts/apply_hardening.py /path/to/MediaCrawler --revert    # 还原成原来的样子
+```
+
+`--revert` 从备份还原每个动过的文件，然后删掉这些备份和 Mirage 部署进去的辅助文件（`config/safe_profile.py`、`tools/human_behavior.py`，以及一个小清单 `.mirage-deployed.json`）。你自己建的、改过的文件不动。跑两遍也不会多改什么。
+
+有两点要知道：
+
+- 那份代码没人维护了。平台一改版它就会坏，而且不会再有人修。要做新东西，请在自己的脚本里用这些模块。
+- 上游不会再有更新可拉，以前的 `mirage guard-install` 钩子已经没有东西要防。用 `mirage guard-uninstall <path>` 可以把它卸掉。
+
 ## 文档
 
 | 主题 | |
@@ -224,13 +225,12 @@ python scripts/fingerprint_benchmark.py --detect-url  # 真实检测页 + 完整
 
 | 命令 | |
 |---|---|
-| `mirage apply <path> [-p platform] [--dry-run/--check/--revert]` | 应用 / 检查 / 撤销加固 |
 | `mirage radar [--account X] [--reset]` | 软封禁预警 |
 | `mirage profile <seed> [--emit file]` | 生成并审计设备档案 |
-| `mirage canary <path>` | 离线加固体检 |
-| `mirage guard-install / guard-uninstall <path>` | 防上游覆盖的 git hook |
 | `mirage doctor` | 环境自检 |
 | `mirage verify` / `mirage benchmark` | 指纹检查 *(这两个由你自己手动跑)* |
+
+`mirage apply`、`canary`、`guard-uninstall` 只在你[手里已有 MediaCrawler 副本](#手里已有-mediacrawler-副本)时才用得到。
 
 ## 安装
 
@@ -239,7 +239,7 @@ pip install -e .                    # 核心，零第三方依赖
 pip install -e ".[browser]"         # 额外装 patchright，用于指纹验证
 ```
 
-Python 3.9+。Mirage 自己不是爬虫。一键加固这条路线需要一个可用的 [MediaCrawler](https://github.com/NanmiCoder/MediaCrawler) 安装；这些模块用在你自己的自动化里则不需要它。
+Python 3.9+。Mirage 不是爬虫，也不附带爬虫。这些模块用在你自己写的自动化里。
 
 ## 开发
 
@@ -248,7 +248,7 @@ bash scripts/ci.sh                              # pytest + ruff + mypy
 git config core.hooksPath .githooks             # 每次 push 前自动跑 CI
 ```
 
-对第三方源码的修改走「原子写入 → AST 校验 → 失败回滚」。回归测试拿真实的正则锚点去打一个真实的 MediaCrawler checkout（自动探测，也可以设 `MIRAGE_TEST_MEDIACRAWLER`）；没有的话会干净地跳过。本仓库不 vendor 任何第三方源码。
+CI 用一个很小的模拟目录测试补丁工具。如果你自己有一份 MediaCrawler 副本，设 `MIRAGE_TEST_MEDIACRAWLER` 可以在它上面再跑一遍锚点测试；没有就跳过。本仓库不附带任何第三方源码。
 
 ## 适用范围与责任
 

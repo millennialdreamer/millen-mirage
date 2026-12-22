@@ -2,8 +2,8 @@
 """
 platform_adapters.py — one data entry per platform for the interaction engine and MirageLoop.
 
-Every platform the MediaCrawler hardening route supports (xhs, dy, ks, bili, wb, tieba, zhihu)
-is described here as **data**: selectors, which actions exist, how a feed item is opened, and
+Seven platforms (xhs, dy, ks, bili, wb, tieba, zhihu; the same set the legacy patcher handles)
+are described here as **data**: selectors, which actions exist, how a feed item is opened, and
 per-platform daily caps / minimum gaps. `human_interaction.XhsInteractor` and
 `mirage_loop.MirageLoop` read this table; adding or fixing a platform means editing an entry,
 not copying code.

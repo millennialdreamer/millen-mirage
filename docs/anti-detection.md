@@ -1,6 +1,6 @@
 # Anti-Detection Principles
 
-Mirage is not a new crawler, but a set of behavioral hardening layers specifically designed for MediaCrawler—it significantly reduces the probability of being identified by Xiaohongshu's risk control system by modifying JS fingerprints, disrupting timing, and simulating human actions.
+Mirage is not a crawler. It is a set of behavior-layer methods and modules that you use in your own Playwright script. It aims to lower the chance that Xiaohongshu's risk control flags a session, by keeping the fingerprint consistent, breaking up fixed timing and simulating human actions. It cannot guarantee that.
 
 ## What Risk Control Detects
 
@@ -18,15 +18,18 @@ Risk control systems essentially calculate "how bot-like is this session." Mirag
 
 Xiaohongshu pages dynamically load JavaScript to inspect the environment. The most direct bot marker is `navigator.webdriver === true`, a property Chrome automatically sets when controlled via the DevTools protocol. Scripts also check the length of `navigator.plugins` (normal browsers include built-in plugins such as PDF Viewer), whether `window.chrome` exists, and the return pattern of `navigator.permissions.query`.
 
-`stealth.min.js` (from `puppeteer-extra-plugin-stealth`) injects initialization scripts when a new document is created, overwriting these properties with normal browser values before the page reads them. This tool executes that injection automatically when launching the browser over CDP (Chrome DevTools Protocol), ensuring every frame appears to JavaScript as a "real Chrome opened by a normal human."
+In your own script, `DeviceProfile.from_seed(seed).to_init_script()` returns a script for `context.add_init_script`. It keeps platform, languages, cores, memory, WebGL, canvas and audio values consistent with one profile. It does not change `navigator.webdriver`; that depends on the browser and driver you run (`mirage doctor` recommends `patchright`). See the header of `scripts/device_profile.py` for what an injected script cannot do.
+
+The legacy patcher instead injects `stealth.min.js` (from `puppeteer-extra-plugin-stealth`) over CDP (Chrome DevTools Protocol), using the copy in `libs/`. Its built-in download link no longer works.
 
 ### L2: random jitter sleep – removing fixed cadence
 
 The most common tell of a crawler is not "too slow" or "too fast," but "too regular." If the `sleep` between requests is always exactly 6 seconds, the histogram of request intervals shows a sharp peak that immediately exposes automation.
 
-This tool replaces every fixed sleep with a sample from a **log-normal** distribution:
-`base * random.lognormvariate(0, 0.45)`. With `base=6s` the median stays at 6s, most waits land
-between 4 and 9 seconds, and a long tail occasionally stretches into the teens.
+Use `human_sleep(base)` from `human_behavior.py` instead of a fixed sleep. It samples a
+**log-normal** distribution (`base * random.lognormvariate(0, 0.45)`, with soft clamps). With `base=6s`
+the median stays at 6s, most waits land between 4 and 9 seconds, and a long tail occasionally
+stretches into the teens.
 
 The distribution matters more than the range. Human inter-action times are **right-skewed** — many
 short gaps, a few long ones (you got distracted, you actually read something). `random.uniform`
@@ -35,27 +38,31 @@ immediately. Measured skewness: `uniform` ≈ **-0.01** (flat), log-normal ≈ *
 
 ### L3: batch limits + safety parameters – reducing concurrency and per-action volume
 
-Even for a single legitimate action, excessive volume and concurrency are treated by risk control as "batch collection." This tool forces the per-crawl limit down from 15 to 8 items, making single-action scale closer to ordinary user browsing habits.
+Even for a single legitimate action, excessive volume and concurrency are treated by risk control as "batch collection." Keep each batch to 8 items or fewer, so the scale of one run is closer to ordinary browsing.
 
-At the same time, it locks three key parameters to make the runtime environment more human-like:
-- `ENABLE_CDP_MODE=True`: use the CDP protocol to control a real Chrome browser, rather than the Chromium build bundled with Playwright. Real Chrome's behavioral characteristics, binary signatures, and network stack pass environment checks better.
-- `HEADLESS=False`: disable headless mode. Headless browsers differ greatly from headed versions in rendering, font metrics, WebGL, and are an easily detectable signal.
-- `MAX_CONCURRENCY_NUM=1`: single concurrency. Only one request is in flight at a time, consistent with a real human doing one thing at a time.
+Three settings also make the runtime environment more human-like (in your own script, set them when you launch or connect the browser; the legacy patcher writes them into `config/base_config.py`):
+- CDP mode: use the CDP protocol to control a real Chrome browser, rather than the Chromium build bundled with Playwright. Real Chrome's behavioral characteristics, binary signatures, and network stack pass environment checks better.
+- Headed browser: disable headless mode. Headless browsers differ greatly from headed versions in rendering, font metrics, WebGL, and are an easily detectable signal.
+- Single concurrency. Only one request is in flight at a time, consistent with a real human doing one thing at a time.
 
 ### L4: startup warm-up – simulating "look before searching"
 
 A real human always spends some time reading or scanning between opening a page and starting to search. Bots often send a search request the instant the page finishes loading; this "zero-latency interaction" is a very strong automation feature.
 
-This tool inserts a warm-up pause before the first search — again log-normal rather than uniform,
-centred around 5.5s and clamped to 2.5–16s. To the platform, that quiet window before the first query
+Call `await warmup()` after the page loads and before the first search. The pause is log-normal rather
+than uniform, with a median of 5.5s by default. To the platform, that quiet window before the first query
 reads as browsing behavior and lowers the session's automation score.
 
 ### L5: mouse + scroll simulation – proving "a human is operating"
 
 Risk control systems track whether reasonable interaction events occur during page dwell time. If a crawler only executes `sleep` between requests, with no mouse movement, clicks, or scrolling, risk control can conclude this is an unattended session.
 
-Between page turns, this tool uses Playwright's `mouse.wheel` to scroll and `mouse.move` to move the mouse to 2–4 random coordinates, with about a 40% probability of scrolling back a little. These actions do not generate meaningful business requests, but to the risk control model they mean "the user is still physically operating the device," adding a layer of human-specific randomness to the session's behavior.
+Between page turns, `await simulate_page_activity(page)` uses Playwright's `mouse.wheel` to scroll and `mouse.move` to move the mouse to 2–4 random coordinates, with about a 40% probability of scrolling back a little. These actions do not generate meaningful business requests, but to the risk control model they mean "the user is still physically operating the device," adding a layer of human-specific randomness to the session's behavior.
 
 ## Why Not Use a Proxy Pool
 
-Many people intuitively think "changing IP solves anti-crawling," but
+Many people think "changing IP solves anti-crawling". It often makes things worse. Datacenter addresses in a
+rotating pool are frequently flagged already, and one logged-in account that shows up from several addresses
+looks less like a person, not more. The home connection you already use is usually the better choice.
+
+Proxy helpers exist in `scripts/network_resilience.py`. They are off unless you wire them in yourself.

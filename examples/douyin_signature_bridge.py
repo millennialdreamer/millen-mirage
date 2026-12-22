@@ -3,7 +3,7 @@
 Douyin signature layer bridge reference — don't reverse-engineer it yourself, bridge to F2 (actively maintained, already solved the four
 gates).
 
-⚠️ Positioning: This is MediaCrawler's [request / signature layer] reference template, **not Mirage's behavior-layer hardening scope**
+⚠️ Positioning: This is a [request / signature layer] reference template for your own tool, **not Mirage's behavior-layer hardening scope**
    (boundary notes see docs/signature-layer.md). Mirage does not take over or guarantee F2 upstream compatibility.
 
 Douyin four gates → F2 corresponding solutions (written against F2's current real API):

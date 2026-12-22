@@ -15,8 +15,8 @@ By using it, you agree to the following:
 4. Keep request rates reasonable. Do not impose unnecessary load on anyone.
 5. No illegal or otherwise improper use.
 
-Mirage is an anti-detection hardening toolkit for NanmiCoder/MediaCrawler and
-inherits the same non-commercial, study-oriented spirit.
+Mirage is a behavior-layer method and an early-warning tool for your own browser
+automation. It is shared in a non-commercial, study-oriented spirit.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED. ALL CONSEQUENCES OF USE — INCLUDING BUT NOT LIMITED TO ACCOUNT

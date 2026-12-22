@@ -2,6 +2,27 @@
 
 > Version convention: pre-release uses `0.x.y` (semver) — each x increment = a set of mature capabilities / milestone, y = patches.
 
+## Unreleased — MediaCrawler is gone; the method stands on its own
+
+MediaCrawler was discontinued on 2026-12-08: its author received a compliance notice, deleted all source
+code and archived the repository.
+
+**Changed**
+- README (both languages), SKILL.md, docs and examples lead with one route: the modules in your own
+  Playwright script. The one-command patcher stays for people who already have a MediaCrawler copy. This
+  project does not host, link to or help find one.
+- `mirage guard-install` is documented as a leftover: there are no upstream updates left to pull.
+- L1 is described as what it is: `patchright` removes driver-level traces such as `navigator.webdriver`;
+  the injected profile keeps the fingerprint consistent.
+- `docs/safe-usage.md` no longer suggests moving to another account after repeated warnings.
+
+**Removed**
+- `scripts/weekly_maintenance.py` and `.sh`. Both jobs were dead: the stealth.min.js download returns 404
+  and there are no upstream commits left to check.
+
+**Fixed**
+- `docs/anti-detection.md` and `docs/platforms.md` ended in the middle of a sentence.
+
 ## v0.7.0 — Interaction loop on all seven platforms; honest revert and wording
 
 0.6.0 was never tagged; its contents (below) ship for the first time as part of 0.7.0.

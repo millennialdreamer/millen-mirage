@@ -7,7 +7,7 @@ Principles (consistent with douyin_signature_bridge.py):
   - Only write templates for **actively maintained + clean API** stacks (yt-dlp / PRAW / Telethon / instagrapi).
   - Domestic e-commerce/Meituan/recruitment and other **outdated crack libraries are not given fake templates** (see freshness
   annotations in docs/platform-coverage.md, verify before use).
-  - These all belong to the request layer **outside** the MediaCrawler/Mirage behavior layer; Mirage only provides templates, does not
+  - These all belong to the request layer **outside** the Mirage behavior layer; Mirage only provides templates, does not
   take over, does not guarantee upstream compatibility.
 
 Prerequisites: `pip install yt-dlp praw telethon instagrapi` as needed.

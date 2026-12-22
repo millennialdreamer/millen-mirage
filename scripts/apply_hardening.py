@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-apply_hardening.py — installs "five-layer anti-detection hardening" into MediaCrawler in one shot.
+apply_hardening.py — patches five-layer hardening into a MediaCrawler copy you already have.
+
+Legacy route. MediaCrawler was discontinued on 2026-12-08 and its source was removed
+(https://github.com/NanmiCoder/MediaCrawler). For anything new, use Mirage's modules in your own
+Playwright script (see README.md).
 
 Design iron rules (also why it is "mature"):
   1. Back up any file to <file>.xhs-stealth.bak before modifying it (first time only; never overwrite an existing backup).
@@ -113,7 +117,7 @@ def write_py_safe(path, text):
 # ════════════════════════════════════════════════════════════════════
 # Locating and validating
 # ════════════════════════════════════════════════════════════════════
-# Platforms supported by MediaCrawler: alias -> (directory name, display name, anti-crawl strength)
+# Platforms this patcher handles (MediaCrawler layout): alias -> (directory name, display name, anti-crawl strength)
 PLATFORMS = {
     "xhs":   ("xhs",      "Xiaohongshu", "medium"),
     "dy":    ("douyin",   "Douyin",      "very high"),
@@ -126,7 +130,7 @@ PLATFORMS = {
 
 
 def locate(root, platform="xhs"):
-    """Confirm root is a MediaCrawler install and return the key file paths for the given platform."""
+    """Confirm root is a MediaCrawler copy and return the key file paths for the given platform."""
     pdir = PLATFORMS.get(platform, (platform, platform, "?"))[0]
     files = {
         "base_config": os.path.join(root, "config", "base_config.py"),
@@ -136,7 +140,7 @@ def locate(root, platform="xhs"):
         "platform": platform,
     }
     if not os.path.isfile(files["base_config"]):
-        sys.exit(_r(f"✗ {root} is not a MediaCrawler install (config/base_config.py missing)"))
+        sys.exit(_r(f"✗ {root} is not a MediaCrawler copy (config/base_config.py missing)"))
     if not os.path.isfile(files["core"]):
         sys.exit(_r(f"✗ core.py not found for platform {platform}: media_platform/{pdir}/core.py"))
     return files
@@ -426,7 +430,7 @@ def ensure_stealth_js(path, dry):
         print(f"    {_g('·')} already exists ({os.path.getsize(path)//1024}KB)")
         return
     if dry:
-        print(f"    {_y('[dry]')} missing, will download from upstream")
+        print(f"    {_y('[dry]')} missing, will try to download (the built-in link no longer works)")
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     try:
@@ -441,7 +445,7 @@ def ensure_stealth_js(path, dry):
         _record_created(_root_of_stealth(path), path)
         print(f"    {_g('✓')} downloaded ({len(data)//1024}KB)")
     except Exception as e:
-        print(f"    {_y('⚠')} download failed ({e}). MediaCrawler usually ships its own copy — safe to ignore.")
+        print(f"    {_y('⚠')} download failed ({e}). The built-in link no longer works; put a copy you trust at libs/stealth.min.js.")
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -615,11 +619,11 @@ def do_canary(files):
     core_txt = read(files["core"]) if os.path.isfile(files["core"]) else ""
     bc_txt = read(files["base_config"]) if os.path.isfile(files["base_config"]) else ""
 
-    # 1) are the hardening markers still there (an upstream pull or a manual edit can wipe them)
+    # 1) are the hardening markers still there (a pull or a manual edit can wipe them)
     if "L2 jitter" in core_txt and "L4: human warm-up" in core_txt:
         print(f"  {_g('✓')} core.py five-layer hardening markers in place")
     else:
-        issues.append("core.py hardening markers missing (likely overwritten by an upstream pull) "
+        issues.append("core.py hardening markers missing (never applied, or overwritten by a pull or a manual edit) "
                       "→ run `mirage apply` to re-apply")
 
     # 2) are the base_config parameters still at their safe values
@@ -642,14 +646,14 @@ def do_canary(files):
     if healthy:
         print(f"  {_g('✓')} stealth.min.js healthy ({os.path.getsize(sj)//1024}KB)")
     else:
-        issues.append("stealth.min.js missing/corrupt → run weekly_maintenance to refresh it")
+        issues.append("stealth.min.js missing/corrupt → put a copy you trust at libs/stealth.min.js (the built-in download link no longer works)")
 
-    # 4) upstream structure drift: is the 'async def search' anchor still there (an upstream refactor breaks it)
+    # 4) structure drift: is the 'async def search' anchor still there (a refactor of your copy breaks it)
     if core_txt:
         if re.search(r"^    async def search\(self\)", core_txt, re.MULTILINE):
-            print(f"  {_g('✓')} upstream search anchor structure unchanged")
+            print(f"  {_g('✓')} search anchor present")
         else:
-            issues.append("core.py no longer has the 'async def search(self)' anchor (upstream likely refactored) "
+            issues.append("core.py no longer has the 'async def search(self)' anchor (your copy has a different structure) "
                           "→ hardening anchors may have drifted; check by hand")
 
     print()
@@ -666,8 +670,8 @@ def do_canary(files):
 
 # ════════════════════════════════════════════════════════════════════
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Apply five-layer anti-detection hardening to MediaCrawler (multi-platform)")
-    ap.add_argument("path", help="MediaCrawler installation root directory")
+    ap = argparse.ArgumentParser(description="Patch five-layer hardening into an existing MediaCrawler copy (legacy route; MediaCrawler is discontinued)")
+    ap.add_argument("path", help="root directory of your existing MediaCrawler copy")
     ap.add_argument("--platform", "-p", default="xhs",
                     help="platform: xhs|dy|ks|bili|wb|tieba|zhihu|all (default xhs)")
     ap.add_argument("--dry-run", action="store_true", help="only print the changes that would be made, write nothing")

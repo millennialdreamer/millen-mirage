@@ -3,13 +3,17 @@
 mirage —— unified CLI entry. Consolidates a bunch of `python scripts/xxx.py` into `mirage <subcommand>`.
 
 Subcommands:
-  mirage apply <MediaCrawler path> [-p platform] [--dry-run|--check|--revert]   apply / check / revert five-layer hardening
-  mirage doctor                  environment self-check (Python / Playwright / probe MediaCrawler)
-  mirage canary <path>           offline health check (hardening still present / anchor mismatch / resource health)
+  mirage apply <path> [-p platform] [--dry-run|--check|--revert]   patch / check / revert an existing MediaCrawler copy
+  mirage doctor                  environment self-check (Python / Playwright / probe for an existing MediaCrawler copy)
+  mirage canary <path>           offline health check of a patched MediaCrawler copy
   mirage radar                   ⭐ soft-ban early warning: spot "being deprioritized" from trends (before ban)
-  mirage guard-install <path>    install git hook: after pull, prompt if hardening was overwritten
+  mirage guard-install <path>    leftover: hook that warns after a pull (upstream has no more updates)
+  mirage guard-uninstall <path>  remove that hook
   mirage verify                  fingerprint self-check (opens browser, run manually)
   mirage benchmark               fingerprint scoring (opens browser, run manually)
+
+apply, canary and the guard commands are for people who already have a local MediaCrawler copy.
+MediaCrawler was discontinued on 2026-12-08 (https://github.com/NanmiCoder/MediaCrawler).
 
 After installing (pip install -e .) you can directly `mirage apply ...`, no sys.path hack.
 """
@@ -51,21 +55,21 @@ def _doctor():
         for f in sorted(set(found))[:5]:
             print(f"  MediaCrawler ✓ {os.path.dirname(os.path.dirname(f))}")
     else:
-        print("  MediaCrawler ? not detected in common locations (specify path manually when applying)")
+        print("  MediaCrawler - no local copy found (only the legacy apply/canary commands need one)")
 
 
-# —— guard: install a post-merge hook in MediaCrawler's git repo; after pull, warn if hardening was overwritten ——
+# —— guard: leftover: post-merge hook for a MediaCrawler git copy; warns if a merge removed the hardening ——
 # Decision: default "prompt mode" — only run read-only mirage canary + echo prompt, **never silently modify third-party source**
 # (source changes require user awareness).
 _HOOK_MARK = "# Mirage guard"
 _POST_MERGE_HOOK = '''#!/bin/bash
 # Mirage guard — post-merge hook (installed by mirage guard-install)
-# After pull/merge, check if hardening was overwritten by upstream; if lost, only warn — do not auto-modify source (source changes
+# After pull/merge, check if hardening was overwritten; if lost, only warn — do not auto-modify source (source changes
 # require your awareness).
 REPO="$(git rev-parse --show-toplevel)"
 if [ -f "$REPO/config/base_config.py" ] && command -v mirage >/dev/null 2>&1; then
     if ! mirage canary "$REPO" >/dev/null 2>&1; then
-        echo "[Mirage] Upstream pull may have overwritten anti-detection hardening. Re-apply: mirage apply '$REPO'"
+        echo "[Mirage] A pull or merge may have overwritten anti-detection hardening. Re-apply: mirage apply '$REPO'"
     fi
 fi
 '''
@@ -122,7 +126,7 @@ def _radar(account, do_reset):
 
 
 def _guard_install(path):
-    """Install a post-merge hook in MediaCrawler's git repo: after pull, prompt if hardening was overwritten (does not auto-modify source)."""
+    """Leftover: post-merge hook in a MediaCrawler git copy; prompts if hardening was overwritten (does not auto-modify source)."""
     import shutil
     import stat
     root = os.path.abspath(os.path.expanduser(path))
@@ -165,8 +169,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="mirage", description="Mirage anti-detection hardening toolkit (for study/research only)")
     sub = parser.add_subparsers(dest="cmd")
 
-    pa = sub.add_parser("apply", help="Apply / check / revert five-layer hardening for MediaCrawler")
-    pa.add_argument("path", help="MediaCrawler installation root directory")
+    pa = sub.add_parser("apply", help="Patch / check / revert an existing MediaCrawler copy (legacy route)")
+    pa.add_argument("path", help="root directory of your existing MediaCrawler copy")
     pa.add_argument("--platform", "-p", default="xhs", help="platform xhs|dy|ks|bili|wb|tieba|zhihu|all")
     pa.add_argument("--dry-run", action="store_true")
     pa.add_argument("--check", action="store_true")
@@ -175,13 +179,13 @@ def main(argv=None):
     sub.add_parser("doctor", help="environment self-check")
     sub.add_parser("verify", help="fingerprint self-check (opens browser, run manually)")
     sub.add_parser("benchmark", help="fingerprint benchmark scoring (opens browser, run manually)")
-    pc = sub.add_parser("canary", help="offline health check (hardening present / anchor mismatch / resource health)")
-    pc.add_argument("path", help="MediaCrawler installation root directory")
+    pc = sub.add_parser("canary", help="offline health check of an existing, patched MediaCrawler copy")
+    pc.add_argument("path", help="root directory of your existing MediaCrawler copy")
     pc.add_argument("--platform", "-p", default="xhs", help="platform xhs|dy|ks|bili|wb|tieba|zhihu|all")
-    pgi = sub.add_parser("guard-install", help="Install git hook for MediaCrawler: after pull, prompt if hardening was overwritten")
-    pgi.add_argument("path", help="MediaCrawler installation root directory (git repo)")
-    pgu = sub.add_parser("guard-uninstall", help="uninstall guard hook")
-    pgu.add_argument("path", help="MediaCrawler installation root directory")
+    pgi = sub.add_parser("guard-install", help="Leftover (upstream has no more updates): hook that warns after a pull in your MediaCrawler copy")
+    pgi.add_argument("path", help="root directory of your MediaCrawler copy (git repo)")
+    pgu = sub.add_parser("guard-uninstall", help="remove the guard-install hook")
+    pgu.add_argument("path", help="root directory of your existing MediaCrawler copy")
     pp = sub.add_parser("profile", help="Device profile: generate self-consistent fingerprint profile + validate contradictions + export injection script")
     pp.add_argument("seed", help="seed (same seed always yields same profile; one seed per account recommended)")
     pp.add_argument("--emit", metavar="PATH", default="", help="write injection JS to file (for add_init_script)")

@@ -1,19 +1,20 @@
 # Full Platform Coverage Matrix (2026 Exhaustive Edition) — Mainstream Domestic and Overseas, Entire Board
 
-> Mirage's **behavioral-layer hardening** only directly manages MediaCrawler's 7 platforms. This matrix covers **all mainstream domestic and overseas platforms in one pass** (including long tail),
+> Mirage's **behavioral-layer modules** work in your own Playwright script. It has platform entries for seven domestic platforms
+> (`scripts/platform_adapters.py`; only Xiaohongshu selectors are verified on live pages). This matrix covers **all mainstream domestic and overseas platforms in one pass** (including long tail),
 > each with: anti-crawling key, **latest actively maintained** off-the-shelf stack as of 2026, freshness, Mirage relationship.
 > **Freshness verified by multiple third parties + GitHub fact-checking** (actively maintained projects still releasing in 2026-06/07; marked 🔴 are dead/high-risk, don't step on them).
 > **Methodology convergence (confirmed again)**: find actively maintained stack bridges + `curl_cffi` to supplement TLS + `pacing` to control rhythm, never reverse from scratch.
 > Runnable bridge template see [`examples/bridges_quickref.py`](../examples/bridges_quickref.py) (only gives clean-API actively maintained stacks).
 
 ## Three Relationship Tiers
-**① Direct hardening** (Mirage's five layers take effect, MediaCrawler 7 platforms) | **② Bridge·signpost** (has a wall, points to actively maintained stacks) | **③ Beyond boundary** (account pool/App/studio-level)
+**① Own script** (use Mirage's modules in your own Playwright script; the seven platforms in `platform_adapters.py`) | **② Bridge·signpost** (has a wall, points to actively maintained stacks) | **③ Beyond boundary** (account pool/App/studio-level)
 
 ## Domestic
 
 | Category | Platform | Anti-crawling key | 2026 Off-the-shelf stack | Freshness | Relationship |
 |------|------|---------|-------------|--------|------|
-| Content | Xiaohongshu/Douyin/Kuaishou/Bilibili/Weibo/Tieba/Zhihu | Behavior + signature (x-s/a_bogus/x-zse-96) | MediaCrawler + Mirage hardening | ✅ active | ① |
+| Content | Xiaohongshu/Douyin/Kuaishou/Bilibili/Weibo/Tieba/Zhihu | Behavior + signature (x-s/a_bogus/x-zse-96) | Your own Playwright script + Mirage modules | ⚠️ no maintained crawler bundled; selectors verified for Xiaohongshu only | ① |
 | E-commerce | Taobao/Tmall/JD/1688 | mtop + x-sign | [SpiderCrackDemo](https://github.com/xinxianren/SpiderCrackDemo) / [ECommerceCrawlers](https://github.com/DropsDevopsOrg/ECommerceCrawlers) | 🔴 demo likely dead (≤2022)·principle reference only | ② |
 | E-commerce | Pinduoduo | anti_content + AccessToken | [banduoba/pinduoduo](https://github.com/banduoba/pinduoduo-1) / [Crack-JS-Spider](https://github.com/LoseNine/Crack-JS-Spider) | 🔴 likely dead·principle reference only | ② |
 | E-commerce | Xianyu | Login state + risk control | ECommerceCrawlers (e-commerce collection, scraping Xianyu is a stretch) | 🔴 discontinued (~2021) | ②/③ |
@@ -58,4 +59,8 @@
 4. **App deep data (Douyin/Xiaohongshu App data)** = another stack with frida/Appium, see app-capture.md, studio-level investment.
 
 ## One Sentence
-**Full coverage of mainstream domestic and overseas: MediaCrawler's 7 platforms are directly hardened by Mirage; music/long video/WeChat Official Account articles/Reddit/Telegram/IG/image galleries have actively maintained clean stacks to bridge directly; old crack demos for domestic e-commerce/local life/recruiting are likely dead (only principle references); LinkedIn/Amazon/Facebook/App group control are ToS-violating high-risk beyond boundary. curl_cffi + pacing + find actively maintained stacks — one universal solution, but freshness and risk are honestly marked for every platform.**
+**For the seven domestic content platforms, use Mirage's modules in your own script; music/long video/WeChat Official Account articles/Reddit/Telegram/IG/image galleries have actively maintained clean stacks to bridge directly; old crack demos for domestic e-commerce/local life/recruiting are likely dead (only principle references); LinkedIn/Amazon/Facebook/App group control are ToS-violating high-risk beyond boundary. curl_cffi + pacing + find actively maintained stacks — one universal solution, but freshness and risk are honestly marked for every platform.**
+
+## If you already have a MediaCrawler copy
+
+MediaCrawler was [discontinued](https://github.com/NanmiCoder/MediaCrawler) on 2026-12-08 and its source was removed. If you already have a local copy, `mirage apply <path> -p all` can still patch the seven platforms. Nothing upstream will be updated, so signature breakage will not be fixed there.

@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-One-click switch MediaCrawler "safe / normal / fast" profiles
+Switch "safe / normal / fast" profiles in an existing MediaCrawler copy
+
+Legacy route: MediaCrawler was discontinued on 2026-12-08. The patcher deploys this file to
+<your copy>/config/safe_profile.py.
 
 Usage:
     python config/safe_profile.py            # no args -> show current status

@@ -8,14 +8,14 @@ labels: bug
 **What happened**:
 
 **Steps to reproduce**:
-1. `python scripts/apply_hardening.py <path> ...` or `mirage ...`
+1. Your script, or a `mirage ...` command
 2. …
 
 **Expected behavior**:
 
 **Environment**:
 - OS / Python version:
-- MediaCrawler version or commit:
-- `mirage canary <path>` output (offline health check; paste the most useful part):
+- Automation library and version (e.g. Playwright, patchright):
+- Only if you use a MediaCrawler copy: `mirage canary <path>` output (paste the most useful part):
 
 > ⚠️ Do not paste cookies / accounts / personal privacy. This project is for learning and research only.

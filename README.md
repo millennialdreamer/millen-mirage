@@ -7,8 +7,7 @@
 </p>
 
 <p align="center">
-  A behavior-layer hardening method for browser automation, with a one-command route for
-  <a href="https://github.com/NanmiCoder/MediaCrawler">MediaCrawler</a>,
+  A behavior-layer hardening method for your own browser automation,
   plus the early-warning radar that every other anti-detect tool forgets to ship.
 </p>
 
@@ -33,14 +32,19 @@ see a hard `403`, you've been burning proxy budget on garbage data for days.
 
 Mirage does both halves:
 
-1. **Hardening** — five behavior layers you can apply to your own automation, or patch into an existing
-   MediaCrawler install with one command.
+1. **Hardening** — five behavior layers you apply to your own automation, as a method or as small
+   standalone Python modules.
 2. **Observability** — a soft-ban radar that reads five leading indicators and tells you to slow down
    *before* the ban lands.
 
 > **Why Mirage can do #2 when nobody else can:** an anti-detect browser only sees fingerprints. A proxy
 > vendor only sees IPs. A captcha service only sees challenges. Mirage sits at the one place where
 > *what you inject*, *what you send*, and *what comes back* are all visible at once.
+
+> **MediaCrawler was discontinued on 8 December 2026.** Its author received a compliance notice, deleted
+> all source code and [archived the repository](https://github.com/NanmiCoder/MediaCrawler). Nothing in
+> the quick start below depends on it. If you already have a copy, see
+> [Already have a MediaCrawler copy?](#already-have-a-mediacrawler-copy)
 
 ## Quick start
 
@@ -49,10 +53,9 @@ git clone https://github.com/millennialdreamer/millen-mirage.git && cd millen-mi
 pip install -e .        # core has zero third-party dependencies
 ```
 
-### 1. The method, in any Playwright script
-
-The five layers are a method, not a MediaCrawler patch: remove automation traces and keep the
-fingerprint self-consistent (L1), jitter every wait with a right-skewed distribution instead of fixed
+The five layers are a method you can use in any Playwright script: remove automation traces and keep the
+fingerprint self-consistent (L1: launch with `patchright` for the traces, the profile below for the
+fingerprint), jitter every wait with a right-skewed distribution instead of fixed
 or uniform sleeps (L2), keep batches small with single concurrency in a headed real browser (L3), dwell
 on a fresh page before acting (L4), and keep the page alive between steps with eased mouse paths and
 scrolling (L5). Then feed the radar one observation per request so you see degradation coming.
@@ -80,22 +83,6 @@ More building blocks: `interaction_policy.Policy` (daily caps + minimum gaps tha
 `network_resilience.retry_async` / `CircuitBreaker`. Without `pip install`, put `scripts/` on
 `sys.path` and drop the `mirage.` prefix.
 
-### 2. Optional route: harden an existing MediaCrawler install
-
-If you already run [MediaCrawler](https://github.com/NanmiCoder/MediaCrawler), one command patches all
-five layers into it (`-p all` covers Xiaohongshu, Douyin, Kuaishou, Bilibili, Weibo, Tieba, Zhihu):
-
-```bash
-python scripts/apply_hardening.py /path/to/MediaCrawler --dry-run   # see exactly what would change
-python scripts/apply_hardening.py /path/to/MediaCrawler             # apply (every touched file is backed up first)
-python scripts/apply_hardening.py /path/to/MediaCrawler --check     # health-check all five layers
-```
-
-Changed your mind? `--revert` restores every touched file from its backup, then deletes those backups
-and the helper files Mirage deployed (`config/safe_profile.py`, `tools/human_behavior.py` and a small
-`.mirage-deployed.json` manifest). Files you created or edited yourself are left alone. Ran it twice?
-It's idempotent — zero diff.
-
 ## Make it yours
 
 Every number is a plain constant or a constructor argument: rate profiles in
@@ -106,8 +93,8 @@ and per platform in `scripts/platform_adapters.py`; radar thresholds in `DEFAULT
 `DeviceProfile.from_seed(seed)`, with the device bundles in `scripts/device_profile.py`. Lowering the
 limits is always fine; raising them is not recommended.
 
-The same rules hold on every route: dry-run or review the diff before anything is written, your own
-(test) account only, ramp up slowly, and you run anything that opens a browser or interacts yourself.
+The same rules always hold: dry-run or review the diff before anything is written, your own (test)
+account only, ramp up slowly, and you run anything that opens a browser or interacts yourself.
 
 ## Interaction loop: restrained browsing, a little interaction
 
@@ -162,7 +149,6 @@ It does **not** compete with browser-level stealth. It sits on top of it and cov
 | | Mirage | undetected-chromedriver / patchright | camoufox / antidetect browsers |
 |---|:--:|:--:|:--:|
 | Operating layer | behavior + ops | browser driver | browser engine |
-| Patches your **existing** crawler | ✅ | ❌ | ❌ |
 | CDP `Runtime.Enable` leak | ✅ *(via patchright)* | ✅ | ✅ |
 | Canvas / WebGL spoofing | ⚠️ injection-level | ❌ | ✅ engine-level |
 | Pacing, quotas, circuit-breaking | ✅ | ❌ | ❌ |
@@ -175,17 +161,15 @@ leak that no injected script can reach.
 ## Features
 
 <details open>
-<summary><strong>Five hardening layers</strong> — in your own scripts, or one command for all 7 MediaCrawler platforms</summary>
+<summary><strong>Five hardening layers</strong> — for your own scripts</summary>
 
 | Layer | Signal it removes | How |
 |---|---|---|
-| **L1** stealth injection | `navigator.webdriver` and friends | auto-injected at CDP launch |
+| **L1** traces + fingerprint | `navigator.webdriver`, contradictory values | launch with `patchright`; one coherent profile injected before page scripts run |
 | **L2** jittered sleep | fixed intervals = machine cadence | log-normal, right-skewed like real humans |
 | **L3** batch + safe params | high burst exposure, headless | ≤8 items, real Chrome, single concurrency |
 | **L4** warm-up | opening straight into a search | 3–8s dwell before first query |
 | **L5** mouse + scroll | a frozen page during sleep | Bézier curves with ease-in-out |
-
-`-p all` covers Xiaohongshu, Douyin, Kuaishou, Bilibili, Weibo, Tieba and Zhihu.
 </details>
 
 <details>
@@ -210,14 +194,10 @@ since detectors simply render twice and compare hashes.
 </details>
 
 <details>
-<summary><strong>Ops tooling</strong> — canary, upstream guard, captcha hook</summary>
+<summary><strong>When a challenge appears</strong> — stop and hand off</summary>
 
-- `mirage canary <path>` — offline health check. Are the patches still there? Did an upstream refactor
-  break the anchors? Exit code included, so CI can gate on it. Makes zero network calls.
-- `mirage guard-install <path>` — git hook that warns you when an upstream `pull` silently wipes your
-  hardening. It only warns; it will never rewrite third-party source behind your back.
-- `MirageLoop(on_captcha=...)` — **Mirage does not solve captchas.** It detects, hands off to your own
-  solver, and humanizes the resume timing. Resuming instantly after a solve is itself a robot tell.
+**Mirage does not solve captchas.** It detects the challenge and stops. If you pass
+`MirageLoop(on_captcha=...)`, it hands the page to you and waits before it resumes.
 </details>
 
 <details>
@@ -248,6 +228,32 @@ Read this before you rely on it. Every claim below is a limit of the *architectu
   libraries instead of pretending to reverse them — [docs/signature-layer.md](docs/signature-layer.md).
 - **Hardening lowers probability. It does not eliminate risk.** Anything automated can still get caught.
 
+## Already have a MediaCrawler copy?
+
+MediaCrawler is gone upstream, and its author has asked people not to publish forks or copies. This
+project doesn't host one, link to one or help you find one. If a copy is already on your machine, the
+patcher still works on it (`-p all` covers Xiaohongshu, Douyin, Kuaishou, Bilibili, Weibo, Tieba and
+Zhihu):
+
+```bash
+python scripts/apply_hardening.py /path/to/MediaCrawler --dry-run   # see exactly what would change
+python scripts/apply_hardening.py /path/to/MediaCrawler             # apply (every touched file is backed up first)
+python scripts/apply_hardening.py /path/to/MediaCrawler --check     # check that all five layers are in place
+python scripts/apply_hardening.py /path/to/MediaCrawler --revert    # restore the originals
+```
+
+`--revert` restores every touched file from its backup, then deletes those backups and the helper files
+Mirage deployed (`config/safe_profile.py`, `tools/human_behavior.py` and a small
+`.mirage-deployed.json` manifest). Files you created or edited yourself are left alone. Running it twice
+changes nothing.
+
+Two things to know:
+
+- Nobody maintains that code anymore. When a platform changes, it breaks and stays broken. For anything
+  new, use the modules in your own script.
+- There are no upstream updates left to pull, so the old `mirage guard-install` git hook has nothing to
+  guard. `mirage guard-uninstall <path>` removes it.
+
 ## Documentation
 
 | Topic | |
@@ -267,13 +273,13 @@ Read this before you rely on it. Every claim below is a limit of the *architectu
 
 | Command | |
 |---|---|
-| `mirage apply <path> [-p platform] [--dry-run/--check/--revert]` | apply / inspect / undo hardening |
 | `mirage radar [--account X] [--reset]` | soft-ban early warning |
 | `mirage profile <seed> [--emit file]` | generate + audit a device profile |
-| `mirage canary <path>` | offline hardening health check |
-| `mirage guard-install / guard-uninstall <path>` | git hook against upstream overwrites |
 | `mirage doctor` | environment check |
 | `mirage verify` / `mirage benchmark` | fingerprint checks *(you run these yourself)* |
+
+`mirage apply`, `canary` and `guard-uninstall` only matter if you
+[already have a MediaCrawler copy](#already-have-a-mediacrawler-copy).
 
 ## Install
 
@@ -282,9 +288,8 @@ pip install -e .                    # core, zero third-party deps
 pip install -e ".[browser]"         # + patchright, for fingerprint verification
 ```
 
-Python 3.9+. Mirage isn't a crawler itself. The one-command hardening route needs a working
-[MediaCrawler](https://github.com/NanmiCoder/MediaCrawler) install; the modules work in your own
-automation without it.
+Python 3.9+. Mirage isn't a crawler, and it doesn't come with one. The modules work inside the
+automation you wrote.
 
 ## Development
 
@@ -293,10 +298,9 @@ bash scripts/ci.sh                              # pytest + ruff + mypy
 git config core.hooksPath .githooks             # run CI automatically before every push
 ```
 
-Patches to third-party source go through atomic write → AST validation → rollback on failure. The
-regression suite runs the real regex anchors against a real MediaCrawler checkout (auto-detected, or
-set `MIRAGE_TEST_MEDIACRAWLER`); it skips cleanly when there isn't one. No third-party source is
-vendored into this repo.
+CI tests the patcher against a small fixture tree. If you have a MediaCrawler copy of your own, set
+`MIRAGE_TEST_MEDIACRAWLER` to also run the anchor tests on it; without one they are skipped. No
+third-party source is vendored into this repo.
 
 ## Scope and responsibility
 

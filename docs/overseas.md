@@ -1,6 +1,6 @@
 # Overseas platforms: two-layer map + pacing methodology + Mirage's boundaries
 
-> Conclusion first: overseas platforms are **outside MediaCrawler / Mirage's hardening scope** (different framework, different stack). This is a 2026 evidence-based **signpost + methodology**. Core divide: **public content via yt-dlp (zero account risk, most stable); account-state platforms (X/IG/TikTok) are where it gets hard, and they all fail at the same place—request pacing**.
+> Conclusion first: overseas platforms are **outside Mirage's scope** (different libraries, different stack). This is a 2026 evidence-based **signpost + methodology**. Core divide: **public content via yt-dlp (zero account risk, most stable); account-state platforms (X/IG/TikTok) are where it gets hard, and they all fail at the same place—request pacing**.
 
 ## Two layers: first distinguish "account or not"
 
@@ -27,7 +27,7 @@ twscrape uses **curl-cffi** for TLS impersonation—exactly the same approach re
 
 ## Mirage's boundaries
 
-- Mirage hardens the web version of MediaCrawler's behavior layer; overseas platforms are a different set of libraries. **Mirage does not take over.**
+- Mirage works on the behavior layer of your own browser script; these overseas account libraries are a different set of tools. **Mirage does not take over.**
 - What can be borrowed is the **methodology**: layer B account libraries fear bans → use Mirage's pacing approach (jitter / quota / backoff / circuit breaker) on your own account, with restrained browsing and a little interaction. Mirage does not recommend buying proxies, rotating IPs, or running several accounts to spread load.
 - What Mirage can give is **signposts**: public content yt-dlp, X twscrape, IG instaloader, TikTok TikTok-Api.
 

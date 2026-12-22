@@ -20,7 +20,7 @@ A real person won't continuously browse other people's profiles for hours. "Slow
 
 ## Three rate tiers: always use safe by default
 
-The tool has three built-in tiers, switchable with a single command. **Always use `safe` normally, unless you really don't care whether this account lives or dies.**
+Three tiers are a useful reference. In your own script, set the batch size and base interval to these numbers, and use `interaction_policy.Policy` for daily caps and minimum gaps between actions. **Always use `safe` normally, unless you really don't care whether this account lives or dies.**
 
 | Tier | Batch size | Base interval | When to use |
 |------|---------|---------|--------|
@@ -28,7 +28,37 @@ The tool has three built-in tiers, switchable with a single command. **Always us
 | normal | 15 items | 3s (jitter 2.1–4.8s) | Time-crunched, risk is on you |
 | fast | 30 items | 1s + 3 concurrent | **Dangerous**, only when you're "going all in" |
 
-Switch tier commands (under the MediaCrawler directory):
+> Note: don't run multiple crawler windows at the same time — the rates add up, which is equivalent to secretly switching to fast.
+
+## Hardening is not a silver bullet; be mentally prepared
+
+The five layers can make your requests "more human-like", but **no tool can guarantee 100% detection avoidance**. Xiaohongshu's risk control upgrades every few weeks. If you crawl too hard, or stare at a single user for too long, it will still get suspicious. Hardening is a shield, but if the request volume "machete" is too heavy, the shield won't hold.
+
+## What to do if you get warned? Stop immediately
+
+If the alt account receives "abnormal operation" or "behavior restricted" warnings, or the crawled data suddenly comes back empty/garbled — **stop all crawlers immediately, and don't run them again that day**. Then:
+
+1. **Stop and rest**; close all crawler windows.
+2. **Switch to safe tier**, and reduce the batch size further: cut each batch in your script to **3 items or fewer**. Fewer is safer.
+3. **Make sure you're using an alt account**. If you slipped and used your main account, stop immediately and never run on your main account again.
+4. **Check that the five layers are still in your script**: a later edit may have removed a wait, a batch limit or the radar stop.
+
+If the alt account returns to normal the next day, it was only a mild warning. If it gets caught repeatedly, stop automating on that platform. Do not open another account to carry on; that is ban evasion, and Mirage is not made for it.
+
+## Using real Chrome + reusing a logged-in account is safest
+
+Connect your script to an already-open, already-logged-in real Chrome with the alt account (Playwright's `chromium.connect_over_cdp`), instead of launching a fully automated browser from scratch each time.
+
+Why this is safer:
+
+- The fingerprint of real Chrome (resolution, fonts, GPU) is identical to a normal user's, so it won't be treated as an "automation tool".
+- Reusing a logged-in session avoids captchas and slider verifications on each login — those verification steps are themselves risk-control observation points.
+
+How to do it: first log in to your alt account manually in Chrome, start that Chrome with remote debugging enabled, keep the window open, then start your script and connect to it.
+
+## If you already have a MediaCrawler copy
+
+MediaCrawler was [discontinued](https://github.com/NanmiCoder/MediaCrawler) on 2026-12-08 and its source was removed. The commands below only apply to a local copy you patched with Mirage. Run them inside that copy:
 
 ```bash
 python config/safe_profile.py            # show current tier + estimated rate
@@ -36,44 +66,11 @@ python config/safe_profile.py safe       # switch to the safe tier
 python config/safe_profile.py normal     # switch to the normal tier
 ```
 
-> Note: don't run multiple crawler windows at the same time — the rates add up, which is equivalent to secretly switching to fast.
+The patcher writes `ENABLE_CDP_MODE=True` and `CDP_CONNECT_EXISTING=True`, so your copy takes over the open Chrome. To check that the five layers are still in place, run this from the Mirage folder:
 
-## Hardening is not a silver bullet; be mentally prepared
-
-The five layers of hardening can make your requests "more human-like", but **no tool can guarantee 100% detection avoidance**. Xiaohongshu's risk control upgrades every few weeks. If you crawl too hard, or stare at a single user for too long, it will still get suspicious. Hardening is a shield, but if the request volume "machete" is too heavy, the shield won't hold.
-
-## What to do if you get warned? Stop immediately
-
-If the alt account receives "abnormal operation" or "behavior restricted" warnings, or the crawled data suddenly comes back empty/garbled — **stop all crawlers immediately, and don't run them again that day**. Then:
-
-1. **Stop and rest**; close all crawler windows.
-2. **Switch to safe tier**, and reduce the batch size further: edit `config/base_config.py` and change `CRAWLER_MAX_NOTES_COUNT` to **≤3**. Fewer is safer.
-3. **Make sure you're using an alt account**. If you slipped and used your main account, stop immediately and never run on your main account again.
-4. **Check whether hardening is still in place**: run `python apply_hardening.py <your-MediaCrawler-path> --check` to confirm the five layers haven't been overwritten.
-
-If the alt account returns to normal the next day, it was only a mild warning. If it gets caught repeatedly, the account may have been permanently flagged — switch to a new alt account.
-
-## Upstream updates will wipe out the hardening
-
-This tool patches `MediaCrawler`. If you `git pull` updates to MediaCrawler, **your hardening will be overwritten**. The correct order:
-
-1. Revert before updating: `python apply_hardening.py <path> --revert`
-2. Then `git pull`
-3. After pulling, re-apply the patch: `python apply_hardening.py <path>`
-4. Run a health check to confirm: `python apply_hardening.py <path> --check`
-
-If that's too much trouble, at least run `--check` after each pull to confirm the five layers are still in place.
-
-## Using real Chrome + reusing a logged-in account is safest
-
-This tool enables CDP mode by default (`ENABLE_CDP_MODE=True` + `CDP_CONNECT_EXISTING=True`): it directly takes over your already-open, already-logged-in real Chrome with the alt account, instead of launching a fully automated browser from scratch each time.
-
-Why this is safer:
-
-- The fingerprint of real Chrome (resolution, fonts, GPU) is identical to a normal user's, so it won't be treated as an "automation tool".
-- Reusing a logged-in session avoids captchas and slider verifications on each login — those verification steps are themselves risk-control observation points.
-
-How to do it: first log in to your alt account manually in Chrome, keep the window open, then start the crawler — it will take over automatically.
+```bash
+python scripts/apply_hardening.py <your-MediaCrawler-path> --check
+```
 
 ---
 
