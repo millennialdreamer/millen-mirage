@@ -64,6 +64,7 @@ from typing import Optional
 # Window and sample size
 RECENT_WINDOW = 20        # how many observations count as "recent"
 BASELINE_WINDOW = 60      # max baseline lookback (older discarded to avoid stale data dragging)
+HISTORY_WINDOW = RECENT_WINDOW + BASELINE_WINDOW   # what is kept, so the baseline really reaches 60
 MIN_SAMPLES = 12          # below this sample count no conclusion — tiny-sample trends are meaningless
 MIN_BASELINE = 8          # baseline needs at least this many to be comparable
 
@@ -94,6 +95,7 @@ class Observation:
     completeness: Optional[float] = None   # 0~1: obtained fields / expected fields
     captcha: bool = False
     honeypot: bool = False
+    kind: Optional[str] = None             # query type; completeness is compared within the same kind
 
 
 @dataclass
@@ -143,7 +145,7 @@ class SoftBanRadar:
             with open(self.path, encoding="utf-8") as f:
                 data = json.load(f)
             raw = data.get(self.account, [])
-            self._obs = [Observation(**o) for o in raw][-BASELINE_WINDOW:]
+            self._obs = [Observation(**o) for o in raw][-HISTORY_WINDOW:]
         except Exception:
             self._obs = []                          # missing/corrupt → start from zero
 
@@ -157,7 +159,7 @@ class SoftBanRadar:
                         data = json.load(f)
                 except Exception:
                     data = {}
-            data[self.account] = [asdict(o) for o in self._obs[-BASELINE_WINDOW:]]
+            data[self.account] = [asdict(o) for o in self._obs[-HISTORY_WINDOW:]]
             tmp = self.path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False)
@@ -168,12 +170,16 @@ class SoftBanRadar:
     # ── Observation ────────────────────────────────────────────────
     def observe(self, ok: bool = True, latency: Optional[float] = None,
                 completeness: Optional[float] = None, captcha: bool = False,
-                honeypot: bool = False) -> None:
-        """Record one observation. Call after each request / each interaction round."""
+                honeypot: bool = False, kind: Optional[str] = None) -> None:
+        """Record one observation. Call after each request / each interaction round.
+
+        `kind` is an optional query type (e.g. "broad" / "narrow"). Queries that legitimately return
+        different amounts should get different kinds, so they are not read as throttling.
+        """
         self._obs.append(Observation(ts=time.time(), ok=ok, latency=latency,
                                      completeness=completeness, captcha=captcha,
-                                     honeypot=honeypot))
-        self._obs = self._obs[-BASELINE_WINDOW:]
+                                     honeypot=honeypot, kind=kind))
+        self._obs = self._obs[-HISTORY_WINDOW:]
         self._save()
 
     # ── Judgment ────────────────────────────────────────────────
@@ -204,9 +210,18 @@ class SoftBanRadar:
         can_compare = len(baseline) >= MIN_BASELINE
 
         # 3) return completeness drop (de-ranking's most typical symptom: returns but shrinks)
-        r_comp, b_comp = _median([o.completeness for o in recent]), _median([o.completeness for o in baseline])
-        if can_compare and r_comp is not None and b_comp is not None:
-            drop = b_comp - r_comp
+        # Each recent reading is compared with the baseline median of its own kind, then the drops
+        # are pooled. A named kind without MIN_BASELINE readings is skipped rather than guessed at.
+        # Without kinds everything is one group (median recent vs. median baseline).
+        base_by_kind: dict = {}
+        for o in baseline:
+            if o.completeness is not None:
+                base_by_kind.setdefault(o.kind, []).append(o.completeness)
+        medians = {k: statistics.median(v) for k, v in base_by_kind.items()
+                   if k is None or len(v) >= MIN_BASELINE}
+        drop = _median([medians[o.kind] - o.completeness for o in recent
+                        if o.completeness is not None and o.kind in medians])
+        if can_compare and drop is not None:
             sig["completeness drop"] = round(drop, 3)
             sev["completeness"] = _grade(drop, self.th["completeness_drop_warn"], self.th["completeness_drop_alert"])
         else:

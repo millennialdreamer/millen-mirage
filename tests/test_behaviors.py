@@ -106,6 +106,45 @@ def test_radar_alert_level_shrink_alone_says_slow_down():
     assert v.level == "warning" and v.should_slow_down(), "Alert-level silent shrink alone must say slow down"
 
 
+def _feed(r, n, completeness, kind=None):
+    for _ in range(n):
+        r.observe(ok=True, latency=1.0, completeness=completeness, kind=kind)
+
+
+def test_radar_healthy_switch_to_narrow_queries_is_not_a_shrink():
+    """A narrow query returns less by nature; with `kind` set that must not look like throttling."""
+    r = _radar("kind-new")
+    _feed(r, 40, 1.0, "broad")
+    _feed(r, 20, 0.15, "narrow")
+    assert r.assess().level == "normal"
+
+    r = _radar("kind-seen")
+    _feed(r, 10, 0.15, "narrow")
+    _feed(r, 40, 1.0, "broad")
+    _feed(r, 20, 0.15, "narrow")
+    assert r.assess().level == "normal"
+
+
+def test_radar_shrink_within_one_kind_still_warns():
+    r = _radar("kind-shrink")
+    _feed(r, 40, 1.0, "broad")
+    _feed(r, 20, 0.70, "broad")
+    assert r.assess().level == "warning"
+
+
+def test_radar_without_kind_compares_everything_together():
+    r = _radar("no-kind")
+    _feed(r, 40, 1.0)
+    _feed(r, 20, 0.15)
+    assert r.assess().level == "warning"
+
+
+def test_radar_keeps_a_full_baseline_across_sessions():
+    path = os.path.join(tempfile.mkdtemp(), "r.json")
+    _feed(SoftBanRadar(state_path=path, account="full"), 100, 1.0)
+    assert SoftBanRadar(state_path=path, account="full").assess().samples == 80   # 20 recent + 60 baseline
+
+
 def test_radar_mild_shrink_alone_stays_below_warning():
     """A mild drop (between warn and alert) should only raise watch, not jump to warning."""
     r = _radar("shrink-mild")

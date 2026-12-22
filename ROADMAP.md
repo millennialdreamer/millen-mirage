@@ -36,7 +36,7 @@ What's here, what's coming, and — just as importantly — what this project wi
 | | |
 |---|---|
 | Platform-agnostic pacing middleware | Extract L2/L3/L4 so account-based libraries (twscrape, instaloader) can reuse the quota / backoff / circuit-breaker logic |
-| Richer radar signals | Honeypot auto-detection, per-endpoint completeness baselines |
+| Richer radar signals | Honeypot auto-detection, deriving the query `kind` for completeness baselines automatically (today the caller passes it) |
 | Selector health checks | Only Xiaohongshu's selectors are verified against a live page; the other six platforms' entries are unverified guesses that need checking on real pages |
 | Structured config | A `mirage.yaml` so quotas and thresholds stop living in constants |
 
